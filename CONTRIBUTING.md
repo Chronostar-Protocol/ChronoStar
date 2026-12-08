@@ -120,6 +120,16 @@ npm run lint:workflows
 # Or with actionlint:
 actionlint -color
 
+# Shell Script Linting & Formatting (#543)
+npm run lint:shell
+# Or directly with ShellCheck and shfmt:
+shellcheck -S warning scripts/*.sh
+shfmt -i 2 -ci -d scripts/*.sh
+
+# Backend Integration Failure Reproduction (#547)
+# In CI, bounded nonsecret logs & contract IDs are uploaded to `backend-integration-failure-logs` (7-day retention) before `stellar container stop local`.
+# Locally, inspect `integration-test.log` and `docker logs --tail 200 <container>` before stopping the sandbox.
+
 # WASM Bytecode Size Budgets (#438)
 npm run check:wasm-budget
 ```

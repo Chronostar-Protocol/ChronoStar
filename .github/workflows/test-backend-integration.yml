@@ -74,5 +74,38 @@ jobs:
           echo "Timed out waiting for sandbox"
           exit 1
       - name: Run integration tests against a local sandbox
-        run: npm run test:integration
+        run: npm run test:integration 2>&1 | tee ../integration-test.log
         working-directory: backend
+
+      - name: Collect bounded sandbox failure diagnostics (#547)
+        if: failure()
+        run: |
+          mkdir -p artifacts/integration-failure
+          if [ -f integration-test.log ]; then
+            tail -n 200 integration-test.log | grep -Ev '(SECRET|PRIVATE|TOKEN|KEY=|SIGNATURE|XDR)' > artifacts/integration-failure/integration-test-tail.log || true
+          fi
+          curl -s -X POST http://localhost:8000/soroban/rpc \
+            -H 'Content-Type: application/json' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"getHealth"}' \
+            > artifacts/integration-failure/rpc-health.json || true
+          docker ps > artifacts/integration-failure/containers.txt 2>/dev/null || true
+          CONTAINER_ID=$(docker ps --filter name=stellar -q | head -n 1 || true)
+          if [ -n "$CONTAINER_ID" ]; then
+            docker logs --tail 200 "$CONTAINER_ID" 2>&1 | grep -Ev '(SECRET|PRIVATE|TOKEN|KEY=|SIGNATURE)' > artifacts/integration-failure/sandbox-service.log || true
+          fi
+          if [ -f .env.local ]; then
+            grep -E '^[A-Z0-9_]*CONTRACT_ID=' .env.local > artifacts/integration-failure/contract-ids.env || true
+          fi
+
+      - name: Upload integration failure artifacts (#547)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-integration-failure-logs
+          path: artifacts/integration-failure/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Stop local sandbox (#547)
+        if: always()
+        run: stellar container stop local || true
