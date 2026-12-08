@@ -18,6 +18,7 @@
     "audit:licenses": "node scripts/generate-license-inventory.js",
     "check:wasm-budget": "node scripts/check-wasm-budget.js",
     "lint:workflows": "node scripts/lint-workflows.js",
+    "lint:shell": "node scripts/lint-shell.js",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
