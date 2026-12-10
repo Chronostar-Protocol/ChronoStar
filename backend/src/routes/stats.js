@@ -1,7 +1,10 @@
+import { sendHeadMetadata } from './head-handler.js';
 import { Router } from 'express';
 
 export function createStatsRouter(clients) {
   const router = Router();
+
+  router.head('/', sendHeadMetadata);
 
   router.get('/', async (req, res, next) => {
     try {

@@ -1,9 +1,13 @@
+import { sendHeadMetadata } from './head-handler.js';
 import { Router } from 'express';
 import { validateStellarAddress, addressRouteLimiter } from '../middleware.js';
 import { ErrorCode, sendError } from '../errors.js';
 
 export function createStreamsRouter(client, contractId) {
   const router = Router();
+
+  router.head('/', sendHeadMetadata);
+  router.head('/:address', sendHeadMetadata);
 
   router.get('/:address', addressRouteLimiter, validateStellarAddress, async (req, res, next) => {
     try {
@@ -41,6 +45,9 @@ export function createStreamsRouter(client, contractId) {
 
 export function createDCARouter(client, contractId) {
   const router = Router();
+
+  router.head('/', sendHeadMetadata);
+  router.head('/:address', sendHeadMetadata);
 
   router.get('/:address', addressRouteLimiter, validateStellarAddress, async (req, res, next) => {
     try {

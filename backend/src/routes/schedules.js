@@ -1,8 +1,12 @@
+import { sendHeadMetadata } from './head-handler.js';
 import { Router } from 'express';
 import { validateStellarAddress, addressRouteLimiter } from '../middleware.js';
 
 export function createSchedulesRouter(client, contractId) {
   const router = Router();
+
+  router.head('/', sendHeadMetadata);
+  router.head('/:address', sendHeadMetadata);
 
   /**
    * Returns all vaults where the address is either the owner or the recipient.
