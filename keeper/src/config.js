@@ -41,6 +41,10 @@ export const config = {
   // Durable execution journal configuration (#435)
   journalPath: process.env.JOURNAL_PATH || '.keeper-journal.json',
   journalMaxEntries: parseInt(process.env.JOURNAL_MAX_ENTRIES || '500', 10),
+
+  // Idle poll log sampling configuration (#540)
+  idleLogSampleRate: Number(process.env.IDLE_LOG_SAMPLE_RATE ?? '1'),
+  idleLogSummaryInterval: parseInt(process.env.IDLE_LOG_SUMMARY_INTERVAL || '100', 10),
 };
 
 /**
@@ -85,6 +89,18 @@ export function validateConfig(cfg = config) {
   }
   if (!Number.isFinite(cfg.journalMaxEntries) || cfg.journalMaxEntries <= 0) {
     errors.push('JOURNAL_MAX_ENTRIES must be a positive number');
+  }
+  if (
+    cfg.idleLogSampleRate !== undefined &&
+    (!Number.isFinite(cfg.idleLogSampleRate) || cfg.idleLogSampleRate < 0 || cfg.idleLogSampleRate > 1)
+  ) {
+    errors.push('IDLE_LOG_SAMPLE_RATE must be a number between 0 and 1');
+  }
+  if (
+    cfg.idleLogSummaryInterval !== undefined &&
+    (!Number.isInteger(cfg.idleLogSummaryInterval) || cfg.idleLogSummaryInterval <= 0)
+  ) {
+    errors.push('IDLE_LOG_SUMMARY_INTERVAL must be a positive integer');
   }
 
   if (errors.length > 0) {

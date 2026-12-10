@@ -1,14 +1,19 @@
 import { xdr } from "@stellar/stellar-sdk";
-import { logger, generateCorrelationId } from "../logger.js";
+import { logger, generateCorrelationId, createIdleLogSampler } from "../logger.js";
 import { withJitter } from "../poll-jitter.js";
 import { runCoordinated } from "../coordination.js";
 
 export class StreamWatcher {
-  constructor(sorobanClient, contractId, parentLogger = logger) {
+  constructor(sorobanClient, contractId, parentLogger = logger, options = {}) {
     this.client = sorobanClient;
     this.contractId = contractId;
     this.timer = null;
     this.logger = parentLogger;
+    this.idleSampler = createIdleLogSampler({
+      watcherName: "StreamWatcher",
+      sampleRate: options.idleLogSampleRate,
+      summaryInterval: options.idleLogSummaryInterval,
+    });
   }
 
   start(pollIntervalMs) {
@@ -36,7 +41,12 @@ export class StreamWatcher {
   async poll() {
     const correlationId = generateCorrelationId();
     const cycleLogger = this.logger.child({ correlationId });
-    cycleLogger.info("StreamWatcher poll cycle started");
+    if (this.idleSampler.shouldLogCycleStart()) {
+      cycleLogger.info("StreamWatcher poll cycle started");
+    }
+    let hadWork = false;
+    let hadError = false;
+    let coordinationChanged = false;
     try {
       const streamCount = await this.client.readContract(this.contractId, "stream_count", []);
       if (!streamCount) return;
@@ -64,8 +74,9 @@ export class StreamWatcher {
         const gracePeriod = Number(entry.grace_period_ledgers || 0);
 
         if (currentSeq >= endLedger + gracePeriod) {
+          hadWork = true;
           cycleLogger.info({ streamId: i }, "ticking completed stream");
-          await runCoordinated(this.client, "stream", i, () =>
+          const res = await runCoordinated(this.client, "stream", i, () =>
             this.client.invokeContract(
               this.contractId,
               "tick",
@@ -73,10 +84,21 @@ export class StreamWatcher {
               correlationId,
             ),
           );
+          if (res?.skipped) {
+            coordinationChanged = true;
+          }
         }
       }
     } catch (err) {
+      hadError = true;
       cycleLogger.error({ err: err.message }, "StreamWatcher poll error");
+    } finally {
+      this.idleSampler.recordCycleOutcome(cycleLogger, {
+        hadWork,
+        hadError,
+        coordinationChanged,
+        startMessage: "StreamWatcher poll cycle started",
+      });
     }
   }
 }
