@@ -8,25 +8,60 @@ export class StreamWatcher {
     this.client = sorobanClient;
     this.contractId = contractId;
     this.timer = null;
+    this.running = false;
+    this.activePoll = null;
     this.logger = parentLogger;
   }
 
   start(pollIntervalMs) {
-    this.logger.info({ contractId: this.contractId }, "StreamWatcher started");
+    if (this.running) {
+      return this.activePoll;
+    }
+    this.running = true;
     this.pollIntervalMs = pollIntervalMs;
-    this.poll();
-    this.scheduleNext();
+    this.logger.info({ contractId: this.contractId }, "StreamWatcher started");
+    return this._runCycle();
+  }
+
+  _runCycle() {
+    if (!this.running) {
+      return null;
+    }
+    if (this.activePoll) {
+      return this.activePoll;
+    }
+    let rawPoll;
+    try {
+      rawPoll = Promise.resolve(this.poll());
+    } catch (err) {
+      rawPoll = Promise.reject(err);
+    }
+    const pollPromise = rawPoll.finally(() => {
+        if (this.activePoll === pollPromise) {
+          this.activePoll = null;
+        }
+        if (this.running) {
+          this.scheduleNext();
+        }
+      });
+    this.activePoll = pollPromise;
+    return pollPromise;
   }
 
   // Randomized jitter (#103) instead of a fixed setInterval so multiple
   // watcher/keeper instances don't all hit the RPC endpoint in lockstep.
   scheduleNext() {
+    if (!this.running || this.timer !== null) {
+      return;
+    }
     this.timer = setTimeout(() => {
-      this.poll().finally(() => this.scheduleNext());
+      this.timer = null;
+      this._runCycle();
     }, withJitter(this.pollIntervalMs));
   }
 
   stop() {
+    this.running = false;
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = null;
