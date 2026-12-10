@@ -2,13 +2,16 @@ import { xdr } from '@stellar/stellar-sdk';
 import { logger, generateCorrelationId } from '../logger.js';
 import { withJitter } from '../poll-jitter.js';
 import { runCoordinated } from '../coordination.js';
+import { keeperMetrics, classifyInvocationOutcome } from '../metrics.js';
 
 export class DCAWatcher {
-  constructor(sorobanClient, contractId, parentLogger = logger) {
+  constructor(sorobanClient, contractId, parentLogger = logger, options = {}) {
     this.client = sorobanClient;
     this.contractId = contractId;
     this.timer = null;
     this.logger = parentLogger;
+    this.metrics = options.metrics || sorobanClient?.metrics || keeperMetrics;
+    this.now = options.now || sorobanClient?.now || Date.now;
   }
 
   start(pollIntervalMs) {
@@ -62,13 +65,27 @@ export class DCAWatcher {
         const nextExec = Number(entry.next_execution_ledger);
 
         if (currentSeq >= nextExec) {
+          const discoveredAt = this.now();
+          this.metrics.observeDiscoveryLateness('dca_swap', currentSeq - nextExec);
           cycleLogger.info({ dcaId: i }, 'executing DCA swap');
-          await runCoordinated(this.client, 'dca', i, () => this.client.invokeContract(
-            this.contractId,
-            'execute_swap',
-            [xdr.ScVal.scvU64(BigInt(i))],
-            correlationId,
-          ));
+          await runCoordinated(this.client, 'dca', i, async () => {
+            const submittedAt = this.now();
+            this.metrics.observeQueueDelay('dca_swap', submittedAt - discoveredAt);
+            try {
+              const result = await this.client.invokeContract(
+                this.contractId,
+                'execute_swap',
+                [xdr.ScVal.scvU64(BigInt(i))],
+                correlationId,
+              );
+              const outcome = classifyInvocationOutcome(result, false);
+              this.metrics.observeConfirmationLatency('dca_swap', outcome, this.now() - submittedAt);
+              return result;
+            } catch (err) {
+              this.metrics.observeConfirmationLatency('dca_swap', 'failed', this.now() - submittedAt);
+              throw err;
+            }
+          });
         }
       }
     } catch (err) {

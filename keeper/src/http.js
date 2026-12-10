@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { config } from './config.js';
 import { logger } from './logger.js';
+import { keeperMetrics } from './metrics.js';
 
 export function createServer(watchers, client, port = config.port) {
   const server = http.createServer((req, res) => {
@@ -27,7 +28,14 @@ export function createServer(watchers, client, port = config.port) {
       return;
     }
 
-    if (req.url === '/metrics') {
+    if (req.url === '/metrics' || req.url === '/metrics?format=prometheus') {
+      const latencyMetrics = client?.metrics ?? keeperMetrics;
+      if (req.url === '/metrics?format=prometheus' || req.headers?.accept?.includes('text/plain')) {
+        res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+        res.writeHead(200);
+        res.end(`${latencyMetrics.toPrometheus()}\n`);
+        return;
+      }
       const metrics = {
         watchers: Object.fromEntries(
           Object.entries(watchers).map(([name, w]) => [
@@ -37,6 +45,7 @@ export function createServer(watchers, client, port = config.port) {
         ),
         ledgerStall: client?.ledgerStatus() ?? null,
         feeBudget: client?.feeBudgetStatus?.() ?? null,
+        latency: latencyMetrics.snapshot(),
         uptime: process.uptime(),
         memory: process.memoryUsage().rss,
       };

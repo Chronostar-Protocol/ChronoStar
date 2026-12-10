@@ -2,13 +2,16 @@ import { xdr } from '@stellar/stellar-sdk';
 import { logger, generateCorrelationId } from '../logger.js';
 import { withJitter } from '../poll-jitter.js';
 import { runCoordinated } from '../coordination.js';
+import { keeperMetrics, classifyInvocationOutcome } from '../metrics.js';
 
 export class VaultWatcher {
-  constructor(sorobanClient, contractId, parentLogger = logger) {
+  constructor(sorobanClient, contractId, parentLogger = logger, options = {}) {
     this.client = sorobanClient;
     this.contractId = contractId;
     this.timer = null;
     this.logger = parentLogger;
+    this.metrics = options.metrics || sorobanClient?.metrics || keeperMetrics;
+    this.now = options.now || sorobanClient?.now || Date.now;
   }
 
   start(pollIntervalMs) {
@@ -66,13 +69,27 @@ export class VaultWatcher {
         const releaseLedger = Number(entry.release_ledger);
         const currentSeq = Number(currentLedger);
         if (currentSeq >= releaseLedger) {
+          const discoveredAt = this.now();
+          this.metrics.observeDiscoveryLateness('vault_release', currentSeq - releaseLedger);
           cycleLogger.info({ vaultId: i }, 'releasing vault');
-          await runCoordinated(this.client, 'vault', i, () => this.client.invokeContract(
-            this.contractId,
-            'release',
-            [xdr.ScVal.scvU64(BigInt(i))],
-            correlationId,
-          ));
+          await runCoordinated(this.client, 'vault', i, async () => {
+            const submittedAt = this.now();
+            this.metrics.observeQueueDelay('vault_release', submittedAt - discoveredAt);
+            try {
+              const result = await this.client.invokeContract(
+                this.contractId,
+                'release',
+                [xdr.ScVal.scvU64(BigInt(i))],
+                correlationId,
+              );
+              const outcome = classifyInvocationOutcome(result, false);
+              this.metrics.observeConfirmationLatency('vault_release', outcome, this.now() - submittedAt);
+              return result;
+            } catch (err) {
+              this.metrics.observeConfirmationLatency('vault_release', 'failed', this.now() - submittedAt);
+              throw err;
+            }
+          });
         }
       }
     } catch (err) {
