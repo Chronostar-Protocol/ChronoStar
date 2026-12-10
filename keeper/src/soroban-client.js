@@ -11,7 +11,7 @@ import {
   scValToNative,
 } from "@stellar/stellar-sdk";
 import { config } from "./config.js";
-import { logger } from "./logger.js";
+import { logger, serializeSafeError } from "./logger.js";
 import {
   FeeBudgetController,
   PerTxFeeLimitExceededError,
@@ -109,7 +109,7 @@ export class SorobanClient {
         }
         lastErr = err;
         logger.warn(
-          { attempt, err: err.message, rpcUrl: config.rpcUrl },
+          { attempt, err: serializeSafeError(err), rpcUrl: config.rpcUrl },
           "Failed to verify network identity; retrying"
         );
         if (attempt < config.retryMaxAttempts) {
@@ -222,7 +222,7 @@ export class SorobanClient {
       const res = await this.invokeContract(config.coordinatorContractId, "claim", args);
       return res?.status === "SUCCESS" || res?.status === "PENDING";
     } catch (err) {
-      logger.warn({ err: err.message, resource, id }, "claimExecution failed");
+      logger.warn({ err: serializeSafeError(err), resource, id }, "claimExecution failed");
       return false;
     }
   }
@@ -240,7 +240,7 @@ export class SorobanClient {
       await this.invokeContract(config.coordinatorContractId, "release", args);
       return true;
     } catch (err) {
-      logger.warn({ err: err.message, resource, id }, "releaseExecution failed");
+      logger.warn({ err: serializeSafeError(err), resource, id }, "releaseExecution failed");
       return false;
     }
   }
@@ -347,14 +347,14 @@ export class SorobanClient {
         }
         lastError = err;
         logger.warn(
-          { attempt, method, correlationId, err: err.message },
+          { attempt, method, correlationId, err: serializeSafeError(err) },
           "contract invocation failed",
         );
         if (this.sourceKeypair) {
           try {
             await this.refreshAccount();
           } catch (refreshErr) {
-            logger.warn({ err: refreshErr.message }, "failed to refresh source account sequence");
+            logger.warn({ err: serializeSafeError(refreshErr) }, "failed to refresh source account sequence");
           }
         }
         if (attempt < config.retryMaxAttempts) {

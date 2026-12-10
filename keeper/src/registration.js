@@ -1,4 +1,4 @@
-import { logger as defaultLogger } from "./logger.js";
+import { logger as defaultLogger, serializeSafeError } from "./logger.js";
 
 /**
  * Registers the keeper with the coordinator contract at startup (#267).
@@ -30,7 +30,7 @@ export async function registerKeeper(client, cfg, log = defaultLogger) {
     return "registered";
   } catch (err) {
     log.warn(
-      { coordinatorId, err: err.message },
+      { coordinatorId, err: serializeSafeError(err)?.message ?? "", error: serializeSafeError(err) },
       "keeper registration with coordinator FAILED; claims will be refused until it is registered",
     );
     return "failed";
@@ -51,7 +51,7 @@ export async function unregisterKeeper(client, cfg, log = defaultLogger) {
     log.info({ coordinatorId }, "keeper unregistered from coordinator");
     return "unregistered";
   } catch (err) {
-    log.warn({ coordinatorId, err: err.message }, "keeper unregistration failed");
+    log.warn({ coordinatorId, err: serializeSafeError(err)?.message ?? "", error: serializeSafeError(err) }, "keeper unregistration failed");
     return "failed";
   }
 }
