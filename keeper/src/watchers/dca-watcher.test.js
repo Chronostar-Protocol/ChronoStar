@@ -111,4 +111,87 @@ describe('DCAWatcher', () => {
     );
     assert.strictEqual(ledgerCalls.length, 1);
   });
+
+  describe('non-overlapping poll scheduling (#539)', () => {
+    it('prevents a deferred initial poll from overlapping later scheduled polls and retains jitter', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      t.mock.method(Math, 'random', () => 0.75); // withJitter(1000) => 1100ms
+
+      let resolveFirst;
+      let pollCalls = 0;
+      const client = { readContract: mock.fn(), invokeContract: mock.fn() };
+      const watcher = new DCAWatcher(client, 'C...', mockLogger());
+      watcher.poll = mock.fn(() => {
+        pollCalls += 1;
+        if (pollCalls === 1) {
+          return new Promise((resolve) => {
+            resolveFirst = resolve;
+          });
+        }
+        return Promise.resolve();
+      });
+
+      const initialPromise = watcher.start(1000);
+      assert.strictEqual(pollCalls, 1);
+      assert.strictEqual(watcher.timer, null);
+
+      t.mock.timers.tick(5000);
+      await Promise.resolve();
+      assert.strictEqual(pollCalls, 1);
+
+      resolveFirst();
+      await initialPromise;
+      assert.notStrictEqual(watcher.timer, null);
+
+      t.mock.timers.tick(1099);
+      await Promise.resolve();
+      assert.strictEqual(pollCalls, 1);
+
+      t.mock.timers.tick(1);
+      await Promise.resolve();
+      assert.strictEqual(pollCalls, 2);
+
+      watcher.stop();
+    });
+
+    it('makes start() idempotent so calling it twice does not create duplicate loops', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      t.mock.method(Math, 'random', () => 0.5); // withJitter(1000) => 1000ms
+
+      const client = { readContract: mock.fn(), invokeContract: mock.fn() };
+      const watcher = new DCAWatcher(client, 'C...', mockLogger());
+      watcher.poll = mock.fn(() => Promise.resolve());
+
+      const first = watcher.start(1000);
+      const second = watcher.start(1000);
+      assert.strictEqual(first, second);
+      await first;
+      assert.strictEqual(watcher.poll.mock.callCount(), 1);
+
+      t.mock.timers.tick(1000);
+      await watcher.activePoll;
+      assert.strictEqual(watcher.poll.mock.callCount(), 2);
+
+      watcher.stop();
+    });
+
+    it('does not schedule a follow-up poll if stopped while initial poll is in flight', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      let resolveFirst;
+      const client = { readContract: mock.fn(), invokeContract: mock.fn() };
+      const watcher = new DCAWatcher(client, 'C...', mockLogger());
+      watcher.poll = mock.fn(() => new Promise((resolve) => {
+        resolveFirst = resolve;
+      }));
+
+      const initial = watcher.start(1000);
+      watcher.stop();
+      resolveFirst();
+      await initial;
+
+      assert.strictEqual(watcher.timer, null);
+      t.mock.timers.tick(5000);
+      assert.strictEqual(watcher.poll.mock.callCount(), 1);
+    });
+  });
 });
