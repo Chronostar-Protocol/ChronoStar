@@ -1,14 +1,19 @@
 import { xdr } from '@stellar/stellar-sdk';
-import { logger, generateCorrelationId } from '../logger.js';
+import { logger, generateCorrelationId, createIdleLogSampler } from '../logger.js';
 import { withJitter } from '../poll-jitter.js';
 import { runCoordinated } from '../coordination.js';
 
 export class DCAWatcher {
-  constructor(sorobanClient, contractId, parentLogger = logger) {
+  constructor(sorobanClient, contractId, parentLogger = logger, options = {}) {
     this.client = sorobanClient;
     this.contractId = contractId;
     this.timer = null;
     this.logger = parentLogger;
+    this.idleSampler = createIdleLogSampler({
+      watcherName: 'DCAWatcher',
+      sampleRate: options.idleLogSampleRate,
+      summaryInterval: options.idleLogSummaryInterval,
+    });
   }
 
   start(pollIntervalMs) {
@@ -36,7 +41,12 @@ export class DCAWatcher {
   async poll() {
     const correlationId = generateCorrelationId();
     const cycleLogger = this.logger.child({ correlationId });
-    cycleLogger.info('DCAWatcher poll cycle started');
+    if (this.idleSampler.shouldLogCycleStart()) {
+      cycleLogger.info('DCAWatcher poll cycle started');
+    }
+    let hadWork = false;
+    let hadError = false;
+    let coordinationChanged = false;
     try {
       const dcaCount = await this.client.readContract(
         this.contractId,
@@ -62,17 +72,29 @@ export class DCAWatcher {
         const nextExec = Number(entry.next_execution_ledger);
 
         if (currentSeq >= nextExec) {
+          hadWork = true;
           cycleLogger.info({ dcaId: i }, 'executing DCA swap');
-          await runCoordinated(this.client, 'dca', i, () => this.client.invokeContract(
+          const res = await runCoordinated(this.client, 'dca', i, () => this.client.invokeContract(
             this.contractId,
             'execute_swap',
             [xdr.ScVal.scvU64(BigInt(i))],
             correlationId,
           ));
+          if (res?.skipped) {
+            coordinationChanged = true;
+          }
         }
       }
     } catch (err) {
+      hadError = true;
       cycleLogger.error({ err: err.message }, 'DCAWatcher poll error');
+    } finally {
+      this.idleSampler.recordCycleOutcome(cycleLogger, {
+        hadWork,
+        hadError,
+        coordinationChanged,
+        startMessage: 'DCAWatcher poll cycle started',
+      });
     }
   }
 }

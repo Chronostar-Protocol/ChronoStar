@@ -1,14 +1,19 @@
 import { xdr } from '@stellar/stellar-sdk';
-import { logger, generateCorrelationId } from '../logger.js';
+import { logger, generateCorrelationId, createIdleLogSampler } from '../logger.js';
 import { withJitter } from '../poll-jitter.js';
 import { runCoordinated } from '../coordination.js';
 
 export class VaultWatcher {
-  constructor(sorobanClient, contractId, parentLogger = logger) {
+  constructor(sorobanClient, contractId, parentLogger = logger, options = {}) {
     this.client = sorobanClient;
     this.contractId = contractId;
     this.timer = null;
     this.logger = parentLogger;
+    this.idleSampler = createIdleLogSampler({
+      watcherName: 'VaultWatcher',
+      sampleRate: options.idleLogSampleRate,
+      summaryInterval: options.idleLogSummaryInterval,
+    });
   }
 
   start(pollIntervalMs) {
@@ -36,7 +41,12 @@ export class VaultWatcher {
   async poll() {
     const correlationId = generateCorrelationId();
     const cycleLogger = this.logger.child({ correlationId });
-    cycleLogger.info('VaultWatcher poll cycle started');
+    if (this.idleSampler.shouldLogCycleStart()) {
+      cycleLogger.info('VaultWatcher poll cycle started');
+    }
+    let hadWork = false;
+    let hadError = false;
+    let coordinationChanged = false;
     try {
       const currentLedger = await this.client.readContract(
         this.contractId,
@@ -66,17 +76,29 @@ export class VaultWatcher {
         const releaseLedger = Number(entry.release_ledger);
         const currentSeq = Number(currentLedger);
         if (currentSeq >= releaseLedger) {
+          hadWork = true;
           cycleLogger.info({ vaultId: i }, 'releasing vault');
-          await runCoordinated(this.client, 'vault', i, () => this.client.invokeContract(
+          const res = await runCoordinated(this.client, 'vault', i, () => this.client.invokeContract(
             this.contractId,
             'release',
             [xdr.ScVal.scvU64(BigInt(i))],
             correlationId,
           ));
+          if (res?.skipped) {
+            coordinationChanged = true;
+          }
         }
       }
     } catch (err) {
+      hadError = true;
       cycleLogger.error({ err: err.message }, 'VaultWatcher poll error');
+    } finally {
+      this.idleSampler.recordCycleOutcome(cycleLogger, {
+        hadWork,
+        hadError,
+        coordinationChanged,
+        startMessage: 'VaultWatcher poll cycle started',
+      });
     }
   }
 }
