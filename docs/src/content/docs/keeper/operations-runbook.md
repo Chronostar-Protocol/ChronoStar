@@ -76,3 +76,13 @@ continue advancing during maintenance.
 1. **RPC Rate Limits / 429 Errors**: Switch `SOROBAN_RPC_URL` to secondary failover endpoint.
 2. **Keeper Out of Funds**: Transfer XLM to keeper public key to cover transaction fees.
 3. **High Fee Spike**: Increase `MAX_FEE_STROOPS` parameter during network congestion.
+
+## Deterministic RPC Fault-Injection Testing
+
+Run the local loopback fault-injection suite without contacting any public Soroban RPC endpoint:
+
+```bash
+npm --prefix keeper run test:fault-injection
+```
+
+The harness (`keeper/src/rpc-fault-harness.js`) binds strictly to `127.0.0.1` on an ephemeral port and replays scripted fault sequences (HTTP `429`, truncated JSON responses, timeouts, and post-submission connection resets) to verify bounded retry attempts, unresolved journal states on ambiguous submissions, and full socket/timer cleanup.
