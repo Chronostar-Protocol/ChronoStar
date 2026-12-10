@@ -11,6 +11,7 @@ export const config = {
   publicBaseUrl: process.env.PUBLIC_BASE_URL?.replace(/\/$/, '') || '',
   maxSseConnections: parseInt(process.env.MAX_SSE_CONNECTIONS || '100', 10),
   maxSsePerIp: parseInt(process.env.MAX_SSE_PER_IP || '10', 10),
+  maxRpcResponseBytes: parseInt(process.env.MAX_RPC_RESPONSE_BYTES || '2097152', 10),
 };
 
 const CONTRACT_ID_VARS = [
@@ -59,6 +60,10 @@ export function getConfigProblems(cfg = config) {
 
   if (!Number.isInteger(cfg.maxSsePerIp) || cfg.maxSsePerIp < 1) {
     problems.push('MAX_SSE_PER_IP must be a whole number greater than 0');
+  }
+
+  if (cfg.maxRpcResponseBytes !== undefined && (!Number.isInteger(cfg.maxRpcResponseBytes) || cfg.maxRpcResponseBytes < 1)) {
+    problems.push('MAX_RPC_RESPONSE_BYTES must be a whole number greater than 0');
   }
 
   return problems;

@@ -11,6 +11,115 @@ import {
 } from "@stellar/stellar-sdk";
 import { config } from "./config.js";
 import { logger } from "./logger.js";
+import { ErrorCode } from "./errors.js";
+
+export const DEFAULT_MAX_RPC_RESPONSE_BYTES = 2 * 1024 * 1024;
+
+export class RpcResponseTooLargeError extends Error {
+  constructor(limitBytes, observedBytes) {
+    super(
+      `Soroban RPC response exceeded byte budget of ${limitBytes} bytes (observed >= ${observedBytes} bytes)`,
+    );
+    this.name = "RpcResponseTooLargeError";
+    this.code = ErrorCode.UPSTREAM_RESPONSE_TOO_LARGE;
+    this.statusCode = 502;
+    this.limitBytes = limitBytes;
+    this.observedBytes = observedBytes;
+  }
+}
+
+/**
+ * Reads an HTTP fetch Response body with a strict streaming byte cap before
+ * full buffering or JSON decoding (#528). Cancels the upstream body stream and
+ * aborts the request controller immediately if the budget is exceeded.
+ */
+export async function readBoundedResponseBuffer(response, maxBytes, abortController = null) {
+  if (!Number.isInteger(maxBytes) || maxBytes < 1) {
+    throw new RangeError("maxBytes must be a positive integer");
+  }
+
+  const contentLengthHeader = response.headers?.get?.("content-length");
+  if (contentLengthHeader !== null && contentLengthHeader !== undefined && contentLengthHeader !== "") {
+    const declared = Number(contentLengthHeader);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      await response.body?.cancel?.().catch(() => {});
+      abortController?.abort?.();
+      throw new RpcResponseTooLargeError(maxBytes, declared);
+    }
+  }
+
+  if (!response.body || typeof response.body.getReader !== "function") {
+    const buf = Buffer.from(await response.arrayBuffer());
+    if (buf.byteLength > maxBytes) {
+      throw new RpcResponseTooLargeError(maxBytes, buf.byteLength);
+    }
+    return buf;
+  }
+
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunk = value instanceof Uint8Array ? value : Buffer.from(value);
+      total += chunk.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        abortController?.abort?.();
+        throw new RpcResponseTooLargeError(maxBytes, total);
+      }
+      chunks.push(chunk);
+    }
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // reader already released or closed
+    }
+  }
+
+  return Buffer.concat(chunks, total);
+}
+
+/**
+ * Wraps a fetch implementation to enforce a strict transport-level response
+ * byte budget before decoding JSON or buffering arbitrary upstream payloads.
+ */
+export function createBoundedFetch(maxBytes = config.maxRpcResponseBytes, baseFetch = globalThis.fetch) {
+  if (!Number.isInteger(maxBytes) || maxBytes < 1) {
+    throw new RangeError("maxBytes must be a positive integer");
+  }
+  return async function boundedFetch(url, init = {}) {
+    const controller = new globalThis.AbortController();
+    const upstreamSignal = init.signal;
+    const onUpstreamAbort = () => controller.abort();
+    if (upstreamSignal) {
+      if (upstreamSignal.aborted) {
+        controller.abort();
+      } else {
+        upstreamSignal.addEventListener("abort", onUpstreamAbort, { once: true });
+      }
+    }
+
+    try {
+      const response = await baseFetch(url, { ...init, signal: controller.signal });
+      const buf = await readBoundedResponseBuffer(response, maxBytes, controller);
+      return new globalThis.Response(buf, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
+    } finally {
+      if (upstreamSignal) {
+        upstreamSignal.removeEventListener("abort", onUpstreamAbort);
+      }
+    }
+  };
+}
+
 
 export class ContractSimulationError extends Error {
   constructor(diagnostic) {
@@ -21,10 +130,13 @@ export class ContractSimulationError extends Error {
 }
 
 export class SorobanClient {
-  constructor() {
-    const isInsecureHttp = config.rpcUrl.startsWith("http://");
-    this.server = new rpc.Server(config.rpcUrl, { allowHttp: isInsecureHttp });
-    this.networkPassphrase = config.networkPassphrase;
+  constructor(options = {}) {
+    const rpcUrl = options.rpcUrl || config.rpcUrl;
+    const isInsecureHttp = rpcUrl.startsWith("http://");
+    this.maxResponseBytes = options.maxResponseBytes ?? config.maxRpcResponseBytes ?? DEFAULT_MAX_RPC_RESPONSE_BYTES;
+    this.boundedFetch = createBoundedFetch(this.maxResponseBytes, options.fetchImpl || globalThis.fetch);
+    this.server = new rpc.Server(rpcUrl, { allowHttp: isInsecureHttp });
+    this.networkPassphrase = options.networkPassphrase || config.networkPassphrase;
     this.inflight = new Map();
   }
 
