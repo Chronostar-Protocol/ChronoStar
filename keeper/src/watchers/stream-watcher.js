@@ -2,13 +2,16 @@ import { xdr } from "@stellar/stellar-sdk";
 import { logger, generateCorrelationId } from "../logger.js";
 import { withJitter } from "../poll-jitter.js";
 import { runCoordinated } from "../coordination.js";
+import { keeperMetrics, classifyInvocationOutcome } from "../metrics.js";
 
 export class StreamWatcher {
-  constructor(sorobanClient, contractId, parentLogger = logger) {
+  constructor(sorobanClient, contractId, parentLogger = logger, options = {}) {
     this.client = sorobanClient;
     this.contractId = contractId;
     this.timer = null;
     this.logger = parentLogger;
+    this.metrics = options.metrics || sorobanClient?.metrics || keeperMetrics;
+    this.now = options.now || sorobanClient?.now || Date.now;
   }
 
   start(pollIntervalMs) {
@@ -62,17 +65,30 @@ export class StreamWatcher {
 
         const endLedger = Number(entry.end_ledger);
         const gracePeriod = Number(entry.grace_period_ledgers || 0);
+        const dueLedger = endLedger + gracePeriod;
 
-        if (currentSeq >= endLedger + gracePeriod) {
+        if (currentSeq >= dueLedger) {
+          const discoveredAt = this.now();
+          this.metrics.observeDiscoveryLateness("stream_tick", currentSeq - dueLedger);
           cycleLogger.info({ streamId: i }, "ticking completed stream");
-          await runCoordinated(this.client, "stream", i, () =>
-            this.client.invokeContract(
-              this.contractId,
-              "tick",
-              [xdr.ScVal.scvU64(BigInt(i))],
-              correlationId,
-            ),
-          );
+          await runCoordinated(this.client, "stream", i, async () => {
+            const submittedAt = this.now();
+            this.metrics.observeQueueDelay("stream_tick", submittedAt - discoveredAt);
+            try {
+              const result = await this.client.invokeContract(
+                this.contractId,
+                "tick",
+                [xdr.ScVal.scvU64(BigInt(i))],
+                correlationId,
+              );
+              const outcome = classifyInvocationOutcome(result, false);
+              this.metrics.observeConfirmationLatency("stream_tick", outcome, this.now() - submittedAt);
+              return result;
+            } catch (err) {
+              this.metrics.observeConfirmationLatency("stream_tick", "failed", this.now() - submittedAt);
+              throw err;
+            }
+          });
         }
       }
     } catch (err) {
