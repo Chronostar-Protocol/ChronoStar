@@ -11,7 +11,8 @@
     "test": "node --test src/*.test.js src/watchers/*.test.js",
     "lint": "eslint src/",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "test:fault-injection": "node --test src/rpc-fault-injection.test.js"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^17.1.0",
