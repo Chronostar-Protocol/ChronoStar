@@ -33,8 +33,6 @@ export function isValidStellarAddress(value) {
 
 export function validateStellarAddress(req, res, next) {
   const { address } = req.params;
-  if (!STELLAR_PUBLIC_KEY_RE.test(address)) {
-    return sendError(res, 400, ErrorCode.INVALID_ADDRESS, 'Invalid Stellar address. Must be a G-starting 56-character public key.');
   if (!isValidStellarAddress(address)) {
     return res.status(400).json({
       error: 'Invalid Stellar address. Expected an account (G...), contract (C...) or muxed account (M...) address.',

@@ -1,8 +1,11 @@
+import { sendHeadMetadata } from "./head-handler.js";
 import { Router } from "express";
 import { eventsLimiter } from "../middleware.js";
 
 export function createEventsRouter(clients, logger, store) {
   const router = Router();
+
+  router.head("/", sendHeadMetadata);
 
   router.get("/", eventsLimiter, async (req, res, next) => {
     const correlationId = req.id;
