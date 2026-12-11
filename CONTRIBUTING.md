@@ -154,6 +154,20 @@ Issues are labeled by complexity for the Drips Network Stellar Wave Program:
 **`good-first-issue`** marks tasks suitable for first-time contributors:
 well-scoped, self-contained, and achievable without deep Stellar/Soroban knowledge.
 
+## Release provenance
+
+Published release assets are attested with GitHub Actions build provenance so consumers can verify they were produced by this repository's release workflow:
+
+- `.github/workflows/provenance.yml` runs on `release: published`, downloads the release assets, writes `SHA256SUMS.txt`, and creates a signed attestation for the assets.
+- Verify any downloaded asset with:
+
+```bash
+gh attestation verify --repo Chronostar-Protocol/ChronoStar <asset>
+sha256sum -c SHA256SUMS.txt
+```
+
+Only the `release: published` context is attested; pull-request and branch builds are not.
+
 ## Getting Help
 
 Open a GitHub Discussion or comment on an issue. We respond within 2–3 business days.
