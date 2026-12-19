@@ -1,16 +1,6 @@
 import { logger as defaultLogger } from "./logger.js";
 
-/**
- * Registers the keeper with the coordinator contract at startup (#267).
- *
- * The coordinator only lets a registered keeper take a claim, and an
- * unregistered keeper otherwise looks like contention. Registration is
- * idempotent: an already-registered keeper is a no-op, and the contract's own
- * `register` is safe to repeat. Failure is logged loudly but does not stop the
- * keeper, which keeps running uncoordinated claims out of the picture.
- *
- * @returns {Promise<'disabled'|'already-registered'|'registered'|'failed'>}
- */
+
 export async function registerKeeper(client, cfg, log = defaultLogger) {
   const coordinatorId = cfg.coordinatorContractId;
   if (!coordinatorId) {
@@ -37,12 +27,7 @@ export async function registerKeeper(client, cfg, log = defaultLogger) {
   }
 }
 
-/**
- * Removes the keeper's registration on clean shutdown so another keeper can
- * take over without waiting for the claim TTL. Best effort: never throws.
- *
- * @returns {Promise<'disabled'|'unregistered'|'failed'>}
- */
+
 export async function unregisterKeeper(client, cfg, log = defaultLogger) {
   const coordinatorId = cfg.coordinatorContractId;
   if (!coordinatorId) return "disabled";
