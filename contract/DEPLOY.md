@@ -133,7 +133,7 @@ for contract changes, fee handling, and migration details.
 stellar keys generate keeper --network testnet --fund
 stellar keys show keeper
 ```
-Copy secret key → `KEEPER_SECRET`
+
 
 ## Deployed Contract Addresses (Testnet)
 
