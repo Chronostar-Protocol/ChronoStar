@@ -25,8 +25,7 @@ pub enum Error {
     CannotTopUpCancelledPolicy = 9,
 }
 
-/// Upper bound on how many records a single `get_execution_history` call returns.
-/// Callers paginate with `start` to walk the full history.
+
 pub const MAX_HISTORY_PAGE: u32 = 50;
 
 #[contracttype]
@@ -74,8 +73,7 @@ pub enum DCAStatus {
 pub struct DCACreated {
     pub owner: Address,
     pub next_execution_ledger: u32,
-/// A single recorded swap execution, keyed by (dca_id, index) where index is
-/// 1-based and matches `DCAEntry::executions_completed` at write time.
+
 #[contracttype]
 #[derive(Clone)]
 pub struct ExecutionRecord {
@@ -390,10 +388,7 @@ impl DCAPolicy {
             .unwrap_or(Vec::new(&env))
     }
 
-    /// Returns up to `limit` execution records for `dca_id`, starting at the
-    /// 1-based `start` index. `limit` is clamped to `MAX_HISTORY_PAGE`.
-    /// Returns an empty vec when the DCA has no executions or `start` is past
-    /// the end of history.
+   
     pub fn get_execution_history(env: Env, dca_id: u64, start: u32, limit: u32) -> Vec<ExecutionRecord> {
         let dca: DCAEntry = env
             .storage()
@@ -423,7 +418,7 @@ impl DCAPolicy {
         records
     }
 
-    /// Number of executions recorded for `dca_id`.
+   
     pub fn get_execution_count(env: Env, dca_id: u64) -> u32 {
         let dca: DCAEntry = env
             .storage()
