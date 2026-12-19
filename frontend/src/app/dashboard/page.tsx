@@ -33,6 +33,10 @@ function isDashboardTab(value: string | null): value is Tab {
   return value === 'vaults' || value === 'streams' || value === 'dca';
 }
 
+function isRoleFilter(value: string | null): value is RoleFilter {
+  return value === 'all' || value === 'owner' || value === 'recipient';
+}
+
 export default function DashboardPage() {
   const { address, isConnected } = useWallet();
   const { t } = useI18n();
@@ -83,13 +87,16 @@ export default function DashboardPage() {
   }, [fetchData]);
 
   useEffect(() => {
-    const syncTabFromUrl = () => {
-      const requestedTab = new URLSearchParams(window.location.search).get('tab');
+    const syncFromUrl = () => {
+      const params = new URLSearchParams(window.location.search);
+      const requestedTab = params.get('tab');
+      const requestedRole = params.get('role');
       setTab(isDashboardTab(requestedTab) ? requestedTab : 'vaults');
+      setRoleFilter(isRoleFilter(requestedRole) ? requestedRole : 'all');
     };
-    syncTabFromUrl();
-    window.addEventListener('popstate', syncTabFromUrl);
-    return () => window.removeEventListener('popstate', syncTabFromUrl);
+    syncFromUrl();
+    window.addEventListener('popstate', syncFromUrl);
+    return () => window.removeEventListener('popstate', syncFromUrl);
   }, []);
 
   const selectTab = useCallback((nextTab: Tab) => {
@@ -97,6 +104,13 @@ export default function DashboardPage() {
     const url = new URL(window.location.href);
     url.searchParams.set('tab', nextTab);
     window.history.pushState({ tab: nextTab }, '', url);
+  }, []);
+
+  const selectRoleFilter = useCallback((nextRole: RoleFilter) => {
+    setRoleFilter(nextRole);
+    const url = new URL(window.location.href);
+    url.searchParams.set('role', nextRole);
+    window.history.pushState({ role: nextRole }, '', url);
   }, []);
 
   const downloadSchedulesCsv = useCallback(() => {
@@ -188,7 +202,7 @@ export default function DashboardPage() {
         <div className="flex items-center gap-3">
           <div className="flex items-center border border-border rounded-lg p-0.5 bg-bg-card text-xs">
             <button
-              onClick={() => setRoleFilter('all')}
+              onClick={() => selectRoleFilter('all')}
               className={`px-3 py-1 rounded-md transition-colors ${
                 roleFilter === 'all' ? 'bg-accent-blue text-white font-medium' : 'text-text-muted hover:text-text-primary'
               }`}
@@ -196,7 +210,7 @@ export default function DashboardPage() {
               {t.dashboard.allRoles}
             </button>
             <button
-              onClick={() => setRoleFilter('owner')}
+              onClick={() => selectRoleFilter('owner')}
               className={`px-3 py-1 rounded-md transition-colors ${
                 roleFilter === 'owner' ? 'bg-accent-blue text-white font-medium' : 'text-text-muted hover:text-text-primary'
               }`}
@@ -204,7 +218,7 @@ export default function DashboardPage() {
               {t.dashboard.ownerRole}
             </button>
             <button
-              onClick={() => setRoleFilter('recipient')}
+              onClick={() => selectRoleFilter('recipient')}
               className={`px-3 py-1 rounded-md transition-colors ${
                 roleFilter === 'recipient' ? 'bg-accent-blue text-white font-medium' : 'text-text-muted hover:text-text-primary'
               }`}
