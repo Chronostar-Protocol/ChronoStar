@@ -27,12 +27,7 @@ export async function registerKeeper(client, cfg, log = defaultLogger) {
   }
 }
 
-/**
- * Removes the keeper's registration on clean shutdown so another keeper can
- * take over without waiting for the claim TTL. Best effort: never throws.
- *
- * @returns {Promise<'disabled'|'unregistered'|'failed'>}
- */
+
 export async function unregisterKeeper(client, cfg, log = defaultLogger) {
   const coordinatorId = cfg.coordinatorContractId;
   if (!coordinatorId) return "disabled";
