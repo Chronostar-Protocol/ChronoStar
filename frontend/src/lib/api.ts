@@ -27,6 +27,20 @@ export class ApiTimeoutError extends Error {
   }
 }
 
+export class ServiceUnavailableError extends Error {
+  /** Value of the Retry-After header in seconds, if the server sent one. */
+  readonly retryAfter: number | null;
+  constructor(retryAfter: number | null = null) {
+    super("The service is temporarily unavailable. Please try again shortly.");
+    this.name = "ServiceUnavailableError";
+    this.retryAfter = retryAfter;
+  }
+}
+
+export function isServiceUnavailableError(error: unknown): error is ServiceUnavailableError {
+  return error instanceof ServiceUnavailableError;
+}
+
 export function isAbortError(error: unknown): boolean {
   return (
     typeof error === "object" && error !== null && "name" in error && error.name === "AbortError"
@@ -34,9 +48,13 @@ export function isAbortError(error: unknown): boolean {
 }
 
 export function getApiErrorMessage(error: unknown): string {
-  return error instanceof ApiTimeoutError
-    ? error.message
-    : "Failed to load data. Please check your connection and try again.";
+  if (error instanceof ApiTimeoutError) return error.message;
+  if (error instanceof ServiceUnavailableError) {
+    return error.retryAfter != null
+      ? `The service is temporarily unavailable. Retry in ${error.retryAfter}s.`
+      : error.message;
+  }
+  return "Failed to load data. Please check your connection and try again.";
 }
 
 export async function fetchJSON<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
@@ -60,6 +78,13 @@ export async function fetchJSON<T>(path: string, options: ApiRequestOptions = {}
   try {
     const request = async (): Promise<T> => {
       const res = await fetch(`${BASE_URL}${path}`, { signal: controller.signal });
+      if (res.status === 503) {
+        const retryHeader = res.headers.get("Retry-After");
+        const retryAfter = retryHeader !== null ? parseInt(retryHeader, 10) : null;
+        throw new ServiceUnavailableError(
+          retryAfter !== null && Number.isFinite(retryAfter) ? retryAfter : null,
+        );
+      }
       if (!res.ok) throw new Error(`API ${res.status}: ${res.statusText}`);
       return (await res.json()) as T;
     };
