@@ -49,17 +49,14 @@ export interface ContractTxOptions {
   contractId?: string;
   currentLedger?: number | bigint;
   skipSimulation?: boolean;
-  /** Receives the simulated network fee before the wallet signing request opens. */
+  */
   onFeeEstimate?: (fee: string) => void;
 }
 
 const MAX_I128 = (1n << 127n) - 1n;
 const MAX_U32 = 4294967295n;
 
-/**
- * Validates token amounts as strict positive integers using BigInt.
- * Rejects exponential notation, fractional values, zero, and negative values.
- */
+
 export function validateIntegerAmount(value: string, name = "amount"): bigint {
   if (typeof value !== "string" || !value.trim()) {
     throw new Error(`${name} must be greater than zero`);
@@ -71,12 +68,12 @@ export function validateIntegerAmount(value: string, name = "amount"): bigint {
     throw new Error(`${name} cannot be in exponential notation`);
   }
 
-  // Reject fractional numbers (e.g. 1.5, 0.05)
+ 
   if (trimmed.includes(".")) {
     throw new Error(`${name} must be an integer, fractional amounts are not allowed`);
   }
 
-  // Reject non-numeric characters
+ 
   if (!/^\+?\d+$/.test(trimmed)) {
     throw new Error(`${name} must be a valid integer`);
   }
