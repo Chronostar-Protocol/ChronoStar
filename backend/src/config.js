@@ -19,10 +19,7 @@ const CONTRACT_ID_VARS = [
   ['dcaContractId', 'DCA_CONTRACT_ID'],
 ];
 
-/**
- * Returns every problem with a configuration, as human-readable strings
- * (empty when valid). Messages name the setting and never echo its value.
- */
+
 export function getConfigProblems(cfg = config) {
   const problems = [];
 
@@ -64,7 +61,7 @@ export function getConfigProblems(cfg = config) {
   return problems;
 }
 
-/** Throws one error listing every configuration problem, or returns when valid. */
+
 export function validateConfig(cfg = config) {
   const problems = getConfigProblems(cfg);
   if (problems.length > 0) {
