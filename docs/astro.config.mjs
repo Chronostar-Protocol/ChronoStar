@@ -34,6 +34,7 @@ export default defineConfig({
         {
           label: 'Operations & Runbooks',
           items: [
+            { label: 'Backend Deployment', link: '/operations/backend-deployment/' },
             { label: 'Testnet Reset Recovery', link: '/operations/testnet-reset-recovery/' },
           ],
         },
