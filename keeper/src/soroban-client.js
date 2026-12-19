@@ -172,7 +172,7 @@ export class SorobanClient {
     }
   }
 
-  /** Public key of the keeper account, or null when no secret is configured. */
+  
   keeperAddress() {
     return this.sourceKeypair ? this.sourceKeypair.publicKey() : null;
   }
