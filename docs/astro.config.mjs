@@ -20,6 +20,7 @@ export default defineConfig({
             { label: 'Overview', link: '/getting-started/overview/' },
             { label: 'Quickstart', link: '/getting-started/quickstart/' },
             { label: 'Trustlines & Funding', link: '/getting-started/trustlines-and-funding/' },
+            { label: 'Version Compatibility', link: '/getting-started/version-compatibility/' },
           ],
         },
         {
