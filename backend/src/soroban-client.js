@@ -82,8 +82,7 @@ export class SorobanClient {
     return xdr.ScVal.scvVec(values.map((v) => xdr.ScVal.scvU64(BigInt(v))));
   }
   scvAddress(addr) {
-    // Contracts only know account and contract addresses, so a muxed account
-    // (M...) is looked up by the account it belongs to.
+    
     const resolved = addr.startsWith("M")
       ? MuxedAccount.fromAddress(addr, "0").baseAccount().accountId()
       : addr;
