@@ -4,7 +4,7 @@ import { WalletProvider } from "@/lib/store";
 import { Navbar } from "@/components/Navbar";
 import { initSentry } from "@/lib/sentry";
 
-// Initialize Sentry client-side / server-side monitoring
+
 initSentry();
 
 export const metadata: Metadata = {
