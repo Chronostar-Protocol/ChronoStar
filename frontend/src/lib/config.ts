@@ -41,3 +41,71 @@ export const config = {
   environment:
     (typeof process !== "undefined" && process.env?.NEXT_PUBLIC_ENVIRONMENT) || "testnet",
 };
+
+// ── Configuration validation ──────────────────────────────────────────────────
+
+export interface ConfigValidationResult {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+}
+
+const URL_RE = /^https?:\/\/.+/;
+/** Soroban contract IDs start with C and are 56 characters long (base32). */
+const CONTRACT_ID_RE = /^C[A-Z2-7]{55}$/;
+
+/**
+ * Validates the runtime configuration. Returns actionable error and warning
+ * messages so misconfiguration is surfaced before it causes silent failures.
+ */
+export function validateConfig(cfg: typeof config): ConfigValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!cfg.rpcUrl) {
+    errors.push("NEXT_PUBLIC_STELLAR_RPC_URL is required but not set");
+  } else if (!URL_RE.test(cfg.rpcUrl)) {
+    errors.push(`NEXT_PUBLIC_STELLAR_RPC_URL must be a valid URL, got: "${cfg.rpcUrl}"`);
+  }
+
+  if (!cfg.networkPassphrase) {
+    errors.push("Network passphrase is required but resolved to empty");
+  }
+
+  if (!cfg.vaultContractId) {
+    warnings.push("NEXT_PUBLIC_VAULT_CONTRACT_ID is not set — vault actions will be disabled");
+  } else if (!CONTRACT_ID_RE.test(cfg.vaultContractId)) {
+    errors.push("NEXT_PUBLIC_VAULT_CONTRACT_ID does not look like a valid contract ID");
+  }
+
+  if (!cfg.streamContractId) {
+    warnings.push("NEXT_PUBLIC_STREAM_CONTRACT_ID is not set — stream actions will be disabled");
+  } else if (!CONTRACT_ID_RE.test(cfg.streamContractId)) {
+    errors.push("NEXT_PUBLIC_STREAM_CONTRACT_ID does not look like a valid contract ID");
+  }
+
+  if (!cfg.dcaContractId) {
+    warnings.push("NEXT_PUBLIC_DCA_CONTRACT_ID is not set — DCA actions will be disabled");
+  } else if (!CONTRACT_ID_RE.test(cfg.dcaContractId)) {
+    errors.push("NEXT_PUBLIC_DCA_CONTRACT_ID does not look like a valid contract ID");
+  }
+
+  return { valid: errors.length === 0, errors, warnings };
+}
+
+/**
+ * Logs configuration warnings and errors at startup. Safe to call at module
+ * load time; never throws in production.
+ */
+export function assertConfig(cfg: typeof config = config): void {
+  const result = validateConfig(cfg);
+  for (const w of result.warnings) {
+    console.warn(`[ChronoStar config] ${w}`);
+  }
+  if (!result.valid && process.env.NODE_ENV === "development") {
+    console.error(
+      "[ChronoStar config] Configuration errors:\n" +
+        result.errors.map((e) => `  • ${e}`).join("\n"),
+    );
+  }
+}

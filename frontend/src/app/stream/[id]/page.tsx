@@ -8,6 +8,7 @@ import { useWallet } from '@/lib/store';
 import { TxToast } from '@/components/TxToast';
 import { DetailPageSkeleton } from '@/components/Skeleton';
 import { ShareModal } from '@/components/ShareModal';
+import { DetailErrorView, DetailNotFoundView } from '@/components/DetailStateView';
 import { scheduleDuplicateHref, type StreamEntry } from '@/types';
 
 export default function StreamDetailPage() {
@@ -91,38 +92,11 @@ export default function StreamDetailPage() {
   }
 
   if (error) {
-    return (
-      <div className="text-center py-20">
-        <div className="text-4xl mb-3" aria-hidden="true">&#9888;</div>
-        <h2 className="text-lg font-heading font-bold text-text-primary mb-2">Something went wrong</h2>
-        <p className="text-text-muted text-sm mb-6">{error}</p>
-        <div className="flex gap-3 justify-center">
-          <button
-            onClick={fetchStream}
-            className="px-4 py-2 rounded-lg bg-accent-blue text-white text-sm font-medium hover:opacity-90 transition-opacity"
-          >
-            Try again
-          </button>
-          <Link
-            href="/dashboard"
-            className="px-4 py-2 rounded-lg border border-border text-text-muted text-sm font-medium hover:text-text-primary transition-colors"
-          >
-            &larr; Dashboard
-          </Link>
-        </div>
-      </div>
-    );
+    return <DetailErrorView message={error} onRetry={fetchStream} />;
   }
 
   if (!stream) {
-    return (
-      <div className="text-center py-20">
-        <p className="text-text-muted">Stream not found.</p>
-        <Link href="/dashboard" className="text-sm text-accent-blue hover:underline mt-2 inline-block">
-          &larr; Back to Dashboard
-        </Link>
-      </div>
-    );
+    return <DetailNotFoundView label="Stream" />;
   }
 
   const claimed = Number(stream.claimed_amount);

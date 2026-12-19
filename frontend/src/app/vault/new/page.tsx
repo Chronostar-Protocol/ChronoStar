@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useWallet } from '@/lib/store';
 import { TxToast } from '@/components/TxToast';
 import { getAddressBook, saveAddressBookEntry, type AddressBookEntry } from '@/lib/addressBook';
+import { stellarAddressError } from '@/lib/stellarAddress';
 
 export default function CreateVaultPage() {
   const { address, isConnected } = useWallet();
@@ -90,6 +91,13 @@ export default function CreateVaultPage() {
         setErrorMessage('Expiry ledger must be greater than release ledger');
         return;
       }
+    }
+
+    const recipientErr = stellarAddressError(recipient);
+    if (recipientErr) {
+      setTxStatus('error');
+      setErrorMessage(recipientErr);
+      return;
     }
 
     if (tokenBalance && amount) {

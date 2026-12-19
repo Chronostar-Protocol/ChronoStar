@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useWallet } from '@/lib/store';
 import { TxToast } from '@/components/TxToast';
+import { stellarAddressError } from '@/lib/stellarAddress';
 
 export default function CreateDCAPage() {
   const { address, isConnected } = useWallet();
@@ -31,6 +32,13 @@ export default function CreateDCAPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!address || txStatus === 'pending') return;
+
+    const swapReceiverErr = stellarAddressError(swapReceiver);
+    if (swapReceiverErr) {
+      setTxStatus('error');
+      setErrorMessage(swapReceiverErr);
+      return;
+    }
 
     setTxStatus('pending');
     setTxHash(null);

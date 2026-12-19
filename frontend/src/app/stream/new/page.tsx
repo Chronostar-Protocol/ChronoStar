@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useWallet } from '@/lib/store';
 import { TxToast } from '@/components/TxToast';
+import { stellarAddressError } from '@/lib/stellarAddress';
 
 export default function CreateStreamPage() {
   const { address, isConnected } = useWallet();
@@ -65,6 +66,14 @@ export default function CreateStreamPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!address || txStatus === 'pending') return;
+
+    const targetRecipient = isMulti ? recipients[0].address : recipient;
+    const recipientErr = stellarAddressError(targetRecipient);
+    if (recipientErr) {
+      setTxStatus('error');
+      setErrorMessage(recipientErr);
+      return;
+    }
 
     if (tokenBalance && totalAmount) {
       try {
