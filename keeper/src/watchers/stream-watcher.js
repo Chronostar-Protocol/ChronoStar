@@ -18,8 +18,7 @@ export class StreamWatcher {
     this.scheduleNext();
   }
 
-  // Randomized jitter (#103) instead of a fixed setInterval so multiple
-  // watcher/keeper instances don't all hit the RPC endpoint in lockstep.
+  
   scheduleNext() {
     this.timer = setTimeout(() => {
       this.poll().finally(() => this.scheduleNext());
