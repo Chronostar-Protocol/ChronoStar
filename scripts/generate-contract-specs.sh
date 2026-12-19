@@ -20,6 +20,7 @@ for contract in "${contracts[@]}"; do
     echo "Missing WASM output for $contract at $wasm" >&2
     exit 1
   fi
+  
 
   output="$CONTRACT_DIR/$contract/spec.json"
   stellar contract bindings json --wasm "$wasm" --output "$output"
