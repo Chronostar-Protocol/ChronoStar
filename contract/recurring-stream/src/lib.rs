@@ -88,8 +88,7 @@ pub struct StreamCreated {
 }
 
 impl StreamEntry {
-    // Number of ledgers the stream has been active (excluding paused intervals)
-    // as of `current_ledger`.
+    
     fn active_ledgers(&self, current_ledger: u32) -> u32 {
         let effective_ledger = current_ledger.min(self.end_ledger);
         if effective_ledger <= self.start_ledger {
