@@ -1,4 +1,4 @@
-#!/bin/bash
+
 set -euo pipefail
 
 NETWORK="${1:-testnet}"
