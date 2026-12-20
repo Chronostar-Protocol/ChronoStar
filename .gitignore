@@ -20,3 +20,4 @@ frontend/blob-report/
 keeper/.keeper-*.json
 .test-*.json
 keeper/.test-*.json
+frontend/coverage/
