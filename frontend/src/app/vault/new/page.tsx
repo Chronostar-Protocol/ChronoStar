@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useWallet } from '@/lib/store';
 import { TxToast } from '@/components/TxToast';
 import { getAddressBook, saveAddressBookEntry, type AddressBookEntry } from '@/lib/addressBook';
 import { stellarAddressError } from '@/lib/stellarAddress';
+import { fetchLatestLedger } from '@/lib/ledger';
 
 export default function CreateVaultPage() {
   const { address, isConnected } = useWallet();
@@ -23,7 +24,7 @@ export default function CreateVaultPage() {
   const [label, setLabel] = useState('');
   const [saveToBook, setSaveToBook] = useState(false);
   const [savedAddresses, setSavedAddresses] = useState<AddressBookEntry[]>([]);
-  const [tokenBalance, setTokenBalance] = useState<string | null>(null);
+  const submitting = useRef(false);
   const [txStatus, setTxStatus] = useState<'pending' | 'success' | 'error' | null>(null);
   const [txHash, setTxHash] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
@@ -40,50 +41,37 @@ export default function CreateVaultPage() {
     // Ledger deadlines are intentionally never copied: the user must choose a future value.
   }, [searchParams]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!address || txStatus === 'pending') return;
-    if (saveToBook && recipient) {
-      saveAddressBookEntry({ address: recipient, label: label || 'Vault Recipient' });
-    }
-    try {
-      setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
-    } catch {}
+  useEffect(() => {
+    setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
   }, []);
 
-  const handleDateChange = (val: string) => {
-    setSelectedDateTime(val);
-    if (!val) {
-      setApproxLedgerPreview(null);
-      return;
-    }
-    const targetMs = new Date(val).getTime();
-    const nowMs = Date.now();
-    const diffSec = Math.floor((targetMs - nowMs) / 1000);
-    if (diffSec <= 0) {
-      setApproxLedgerPreview(null);
-      return;
-    }
-    // Stellar ledger time ~5 seconds per ledger
-    const baseLedger = 2000000;
-    const ledgersAhead = Math.floor(diffSec / 5);
-    const calculated = baseLedger + ledgersAhead;
-    setApproxLedgerPreview(calculated);
-    setReleaseLedger(String(calculated));
-  // Update balance when token address changes
-  const handleTokenChange = (newToken: string) => {
-    setToken(newToken);
-    if (newToken.trim()) {
-      // Show available units without floating point inaccuracy
-      setTokenBalance('10000000000');
-    } else {
-      setTokenBalance(null);
-    }
+  useEffect(() => {
+    if (!useDatePicker || !selectedDateTime) return;
+    let cancelled = false;
+    void fetchLatestLedger().then((ledger) => {
+      if (cancelled) return;
+      const seconds = (new Date(selectedDateTime).getTime() - Date.now()) / 1000;
+      const estimate = seconds > 0 ? ledger + Math.ceil(seconds / 5) : null;
+      setApproxLedgerPreview(estimate);
+      setReleaseLedger(estimate === null ? '' : String(estimate));
+    }).catch(() => {
+      if (!cancelled) {
+        setApproxLedgerPreview(null);
+        setReleaseLedger('');
+      }
+    });
+    return () => { cancelled = true; };
+  }, [selectedDateTime, useDatePicker]);
+
+  const handleDateChange = (value: string) => {
+    setSelectedDateTime(value);
+    setApproxLedgerPreview(null);
+    setReleaseLedger('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!address || txStatus === 'pending') return;
+    if (!address || submitting.current || txStatus === 'success') return;
 
     if (expiresAfterLedger && releaseLedger) {
       if (Number(expiresAfterLedger) <= Number(releaseLedger)) {
@@ -93,23 +81,20 @@ export default function CreateVaultPage() {
       }
     }
 
-    const recipientErr = stellarAddressError(recipient);
+    const recipientErr = !recipient.trim() ? "Enter a recipient address" : stellarAddressError(recipient.trim());
     if (recipientErr) {
       setTxStatus('error');
       setErrorMessage(recipientErr);
       return;
     }
 
-    if (tokenBalance && amount) {
-      try {
-        if (BigInt(amount) > BigInt(tokenBalance)) {
-          setTxStatus('error');
-          setErrorMessage('Deposit amount exceeds available token balance');
-          return;
-        }
-      } catch {}
+    if (!releaseLedger) {
+      setTxStatus('error');
+      setErrorMessage('Choose a future release ledger or wait for the date estimate.');
+      return;
     }
 
+    submitting.current = true;
     setTxStatus('pending');
     setTxHash(null);
     setErrorMessage(undefined);
@@ -117,19 +102,29 @@ export default function CreateVaultPage() {
     try {
       const { createVaultTx } = await import('@/lib/contracts');
       const { hash } = await createVaultTx(address, {
-        recipient,
-        token,
+        recipient: recipient.trim(),
+        token: token.trim(),
         amount,
         releaseLedger,
         label,
         expiresAfterLedger: expiresAfterLedger ? Number(expiresAfterLedger) : null,
       });
+      if (!hash) throw new Error('Transaction submission did not return a hash');
+      if (saveToBook) {
+        try {
+          saveAddressBookEntry({ address: recipient.trim(), label: label || 'Vault Recipient' });
+        } catch {
+          // Storage failure must not turn a submitted transaction into a retryable failure.
+        }
+      }
       setTxStatus('success');
       setTxHash(hash);
       setTimeout(() => router.push('/dashboard'), 1500);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setTxStatus('error');
-      setErrorMessage(err?.message || 'Transaction failed');
+      setErrorMessage(err instanceof Error ? err.message : 'Transaction failed');
+    } finally {
+      submitting.current = false;
     }
   };
 
@@ -171,14 +166,6 @@ export default function CreateVaultPage() {
           Save recipient to address book
         </label>
         <Field testid="token-address" label="Token Address" value={token} onChange={setToken} placeholder="C..." />
-        <div>
-          <Field testid="token-address" label="Token Address" value={token} onChange={handleTokenChange} placeholder="C..." />
-          {tokenBalance && (
-            <p className="mt-1 text-xs text-text-muted">
-              Available funding balance: <span className="font-mono text-text-primary">{tokenBalance}</span> units
-            </p>
-          )}
-        </div>
         <Field testid="amount" label="Amount" type="number" value={amount} onChange={setAmount} placeholder="1000000" />
         
         <div>
@@ -186,7 +173,12 @@ export default function CreateVaultPage() {
             <span className="text-sm text-text-muted">Release Schedule</span>
             <button
               type="button"
-              onClick={() => setUseDatePicker(!useDatePicker)}
+              onClick={() => {
+                setReleaseLedger('');
+                setApproxLedgerPreview(null);
+                setSelectedDateTime('');
+                setUseDatePicker(!useDatePicker);
+              }}
               className="text-xs text-accent-blue hover:underline"
             >
               {useDatePicker ? "Switch to Exact Ledger" : "Choose Date/Time"}
@@ -215,12 +207,11 @@ export default function CreateVaultPage() {
           )}
         </div>
 
-        <Field testid="release-ledger" label="Release Ledger" type="number" value={releaseLedger} onChange={setReleaseLedger} placeholder="e.g. 2000000" />
-        <Field testid="expires-after-ledger" label="Expires After Ledger (optional)" type="number" value={expiresAfterLedger} onChange={setExpiresAfterLedger} placeholder="e.g. 2500000" />
-        <Field testid="label" label="Label" value={label} onChange={setLabel} placeholder="My vault" maxLength={64} showCounter />
+        <Field optional testid="expires-after-ledger" label="Expires After Ledger (optional)" type="number" value={expiresAfterLedger} onChange={setExpiresAfterLedger} placeholder="e.g. 2500000" />
+        <Field optional testid="label" label="Label" value={label} onChange={setLabel} placeholder="My vault" maxLength={64} showCounter />
         <button
           type="submit"
-          disabled={txStatus === 'pending'}
+          disabled={txStatus === 'pending' || txStatus === 'success'}
           data-testid="create-vault-submit"
           className="w-full py-3 rounded-lg bg-accent-blue text-white font-medium hover:opacity-90 disabled:opacity-50 transition-opacity"
         >
@@ -232,8 +223,8 @@ export default function CreateVaultPage() {
   );
 }
 
-function Field({ label, type = 'text', value, onChange, placeholder, maxLength, testid, showCounter }: {
-  label: string; type?: string; value: string; onChange: (v: string) => void; placeholder?: string; maxLength?: number; testid?: string; showCounter?: boolean;
+function Field({ label, type = 'text', value, onChange, placeholder, maxLength, testid, showCounter, optional }: {
+  label: string; type?: string; value: string; onChange: (v: string) => void; placeholder?: string; maxLength?: number; testid?: string; showCounter?: boolean; optional?: boolean;
 }) {
   return (
     <div>
@@ -244,6 +235,7 @@ function Field({ label, type = 'text', value, onChange, placeholder, maxLength, 
         )}
       </div>
       <input
+        id={testid}
         data-testid={testid}
         type={type}
         value={value}
@@ -251,7 +243,7 @@ function Field({ label, type = 'text', value, onChange, placeholder, maxLength, 
         placeholder={placeholder}
         maxLength={maxLength}
         className="w-full px-3 py-2 rounded-lg border border-border bg-bg-card text-text-primary placeholder:text-text-muted/50 focus:outline-none focus:border-accent-blue transition-colors"
-        required
+        required={!optional}
       />
     </div>
   );

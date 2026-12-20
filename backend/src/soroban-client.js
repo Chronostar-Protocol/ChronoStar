@@ -10,13 +10,12 @@ import {
   scValToNative,
 } from "@stellar/stellar-sdk";
 import { config } from "./config.js";
-import { logger } from "./logger.js";
+import { classifyRpcFailure, ErrorCode, UpstreamRpcError } from "./errors.js";
 
-export class ContractSimulationError extends Error {
+export class ContractSimulationError extends UpstreamRpcError {
   constructor(diagnostic) {
-    super(`Soroban simulation failed: ${diagnostic}`);
+    super(ErrorCode.UPSTREAM_SIMULATION_FAILED, { cause: new Error(diagnostic) });
     this.name = "ContractSimulationError";
-    this.statusCode = 502;
   }
 }
 
@@ -34,14 +33,17 @@ export class SorobanClient {
     const source = Keypair.random();
     const acc = new Account(source.publicKey(), "0");
     const tx = new TransactionBuilder(acc, {
-      fee: null,
+      fee: "100",
       networkPassphrase: this.networkPassphrase,
     })
       .addOperation(op)
       .setTimeout(0)
       .build();
-    const simulation = await this.server.simulateTransaction(tx);
-    return simulation;
+    try {
+      return await this.server.simulateTransaction(tx);
+    } catch (error) {
+      throw classifyRpcFailure(error);
+    }
   }
 
   async readContract(contractId, method, args) {
@@ -53,15 +55,25 @@ export class SorobanClient {
     const promise = (async () => {
       try {
         const sim = await this.simulate(contractId, method, args);
-        if (rpc.Api.isSimulationError(sim) || sim?.error) {
+        if (!sim || typeof sim !== "object") {
+          throw new UpstreamRpcError(ErrorCode.UPSTREAM_INVALID_RESPONSE);
+        }
+        if (rpc.Api.isSimulationError(sim) || sim.error) {
           const diagnostic =
             typeof sim?.error === "string"
               ? sim.error
               : sim?.error?.message || sim?.error?.toString?.() || "unknown RPC error";
           throw new ContractSimulationError(diagnostic);
         }
-        if (!sim?.result?.retval) return null;
-        return normalizeNative(scValToNative(sim.result.retval));
+        if (sim.result && typeof sim.result === "object" && sim.result.retval === undefined) return null;
+        if (!sim.result || !(sim.result.retval instanceof xdr.ScVal)) {
+          throw new UpstreamRpcError(ErrorCode.UPSTREAM_INVALID_RESPONSE);
+        }
+        try {
+          return normalizeNative(scValToNative(sim.result.retval));
+        } catch (error) {
+          throw new UpstreamRpcError(ErrorCode.UPSTREAM_INVALID_RESPONSE, { cause: error });
+        }
       } finally {
         this.inflight.delete(key);
       }

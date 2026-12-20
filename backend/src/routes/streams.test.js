@@ -181,8 +181,8 @@ describe("GET /api/dca/:address/:id/history", () => {
     assert.strictEqual(res.body.limit, 10);
     assert.deepStrictEqual(res.body.executions, []);
 
-    const call = client.readContract.mock.calls.find((c) => c[1] === "get_execution_history");
-    assert.deepStrictEqual(call[2], [1, 3, 10]);
+    const call = client.readContract.mock.calls.find((c) => c.arguments[1] === "get_execution_history");
+    assert.deepStrictEqual(call.arguments[2], [1, 3, 10]);
   });
 
   it("clamps limit to 50", async () => {

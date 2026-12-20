@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useWallet } from '@/lib/store';
 import { TxToast } from '@/components/TxToast';
 import { stellarAddressError } from '@/lib/stellarAddress';
+import { StrKey } from '@stellar/stellar-sdk';
 
 export default function CreateStreamPage() {
   const { address, isConnected } = useWallet();
@@ -14,13 +15,14 @@ export default function CreateStreamPage() {
   const [recipient, setRecipient] = useState('');
   const [recipients, setRecipients] = useState([{ address: '', amount: '' }]);
   const [token, setToken] = useState('');
-  const [tokenBalance, setTokenBalance] = useState<string | null>(null);
   const [totalAmount, setTotalAmount] = useState('');
   const [duration, setDuration] = useState('');
   const [label, setLabel] = useState('');
   const [txStatus, setTxStatus] = useState<null | 'pending' | 'success' | 'error'>(null);
   const [txHash, setTxHash] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | undefined>();
+  const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
+  const submitting = useRef(false);
 
   useEffect(() => {
     if (!searchParams.get('duplicate')) return;
@@ -30,76 +32,59 @@ export default function CreateStreamPage() {
     // Duration is deliberately blank so a duplicated stream cannot inherit an expired end ledger.
   }, [searchParams]);
 
-  const handleTokenChange = (t: string) => {
-    setToken(t);
-    if (t.trim()) {
-      setTokenBalance('10000000000');
-    } else {
-      setTokenBalance(null);
-    }
-  };
-
   const addRecipientRow = () => {
-    setRecipients([...recipients, { address: '', amount: '' }]);
+    setRecipients((rows) => [...rows, { address: '', amount: '' }]);
   };
 
   const updateRecipientRow = (index: number, field: 'address' | 'amount', val: string) => {
-    const updated = [...recipients];
-    updated[index][field] = val;
-    setRecipients(updated);
-    const sum = updated.reduce((acc, curr) => {
-      try {
-        return acc + BigInt(curr.amount || 0);
-      } catch {
-        return acc;
-      }
-    }, 0n);
-    setTotalAmount(sum.toString());
+    setRecipients((rows) => rows.map((row, i) => i === index ? { ...row, [field]: val } : row));
+    setRowErrors({});
   };
 
   const removeRecipientRow = (index: number) => {
-    if (recipients.length <= 1) return;
-    const updated = recipients.filter((_, i) => i !== index);
-    setRecipients(updated);
+    setRecipients((rows) => rows.length <= 1 ? rows : rows.filter((_, i) => i !== index));
+    setRowErrors({});
   };
+
+  const calculatedTotal = recipients.reduce((sum, row) =>
+    /^\d+$/.test(row.amount) ? sum + BigInt(row.amount) : sum, 0n);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!address || txStatus === 'pending') return;
+    if (!address || submitting.current || txStatus === 'success') return;
 
-    const targetRecipient = isMulti ? recipients[0].address : recipient;
-    const recipientErr = stellarAddressError(targetRecipient);
-    if (recipientErr) {
+    const rows = (isMulti ? recipients : [{ address: recipient, amount: totalAmount }])
+      .map((row) => ({ recipient: row.address.trim().toUpperCase(), amount: row.amount.trim() }));
+    const seen = new Set<string>();
+    const errors: Record<number, string> = {};
+    rows.forEach((row, index) => {
+      if (!row.recipient || stellarAddressError(row.recipient) || !StrKey.isValidEd25519PublicKey(row.recipient)) {
+        errors[index] = 'Enter a valid G-address.';
+      } else if (seen.has(row.recipient)) {
+        errors[index] = 'This recipient is already listed.';
+      } else if (!/^\d+$/.test(row.amount) || BigInt(row.amount) <= 0n) {
+        errors[index] = 'Enter a positive whole amount.';
+      }
+      seen.add(row.recipient);
+    });
+    setRowErrors(isMulti ? errors : {});
+    if (Object.keys(errors).length > 0 || (isMulti && rows.length < 2)) {
       setTxStatus('error');
-      setErrorMessage(recipientErr);
+      setErrorMessage(isMulti ? 'Add at least two valid, unique recipients.' : errors[0]);
       return;
     }
 
-    if (tokenBalance && totalAmount) {
-      try {
-        if (BigInt(totalAmount) > BigInt(tokenBalance)) {
-          setTxStatus('error');
-          setErrorMessage('Total amount exceeds available token balance');
-          return;
-        }
-      } catch {}
-    }
-
+    submitting.current = true;
     setTxStatus('pending');
     setTxHash(null);
     setErrorMessage(undefined);
 
     try {
-      const { createStreamTx } = await import('@/lib/contracts');
-      const targetRecipient = isMulti ? recipients[0].address : recipient;
-      const targetAmount = isMulti ? recipients[0].amount : totalAmount;
-      const { hash } = await createStreamTx(address, {
-        recipient: targetRecipient,
-        token,
-        totalAmount: targetAmount,
-        durationLedgers: duration,
-        label: label || (isMulti ? 'Multi-Stream' : 'Stream'),
-      });
+      const { createStreamTx, createSplitStreamTx } = await import('@/lib/contracts');
+      const common = { token: token.trim(), durationLedgers: duration, label: label || (isMulti ? 'Multi-Stream' : 'Stream') };
+      const { hash } = isMulti
+        ? await createSplitStreamTx(address, { ...common, recipients: rows })
+        : await createStreamTx(address, { ...common, recipient: rows[0].recipient, totalAmount: rows[0].amount });
       if (!hash) throw new Error('Transaction submission did not return a hash');
       setTxHash(hash);
       setTxStatus('success');
@@ -107,6 +92,8 @@ export default function CreateStreamPage() {
     } catch (error: unknown) {
       setTxStatus('error');
       setErrorMessage(error instanceof Error ? error.message : 'Transaction failed');
+    } finally {
+      submitting.current = false;
     }
   };
 
@@ -120,14 +107,14 @@ export default function CreateStreamPage() {
         <h1 className="text-2xl font-heading font-bold text-text-primary">Create Stream</h1>
         <button
           type="button"
-          onClick={() => setIsMulti(!isMulti)}
+          onClick={() => { setRowErrors({}); setIsMulti(!isMulti); }}
           className="text-xs px-3 py-1.5 rounded border border-border hover:bg-bg-card transition-colors text-text-muted"
         >
           {isMulti ? "Single Recipient Mode" : "Multi-Recipient Mode"}
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         {!isMulti ? (
           <Field label="Recipient Address" value={recipient} onChange={setRecipient} placeholder="G..." />
         ) : (
@@ -143,10 +130,14 @@ export default function CreateStreamPage() {
               </button>
             </div>
             {recipients.map((r, idx) => (
-              <div key={idx} className="flex gap-2 items-center">
+              <div key={idx}>
+                <div className="flex gap-2 items-center">
                 <input
                   type="text"
                   placeholder="Recipient (G...)"
+                  aria-label={`Recipient ${idx + 1} address`}
+                  aria-invalid={Boolean(rowErrors[idx])}
+                  aria-describedby={rowErrors[idx] ? `recipient-error-${idx}` : undefined}
                   value={r.address}
                   onChange={(e) => updateRecipientRow(idx, 'address', e.target.value)}
                   className="flex-1 px-3 py-1.5 text-xs rounded border border-border bg-bg-primary text-text-primary focus:outline-none"
@@ -155,6 +146,9 @@ export default function CreateStreamPage() {
                 <input
                   type="number"
                   placeholder="Amount"
+                  aria-label={`Recipient ${idx + 1} amount`}
+                  aria-invalid={Boolean(rowErrors[idx])}
+                  aria-describedby={rowErrors[idx] ? `recipient-error-${idx}` : undefined}
                   value={r.amount}
                   onChange={(e) => updateRecipientRow(idx, 'amount', e.target.value)}
                   className="w-28 px-3 py-1.5 text-xs rounded border border-border bg-bg-primary text-text-primary focus:outline-none"
@@ -169,27 +163,21 @@ export default function CreateStreamPage() {
                     &times;
                   </button>
                 )}
+                </div>
+                {rowErrors[idx] && (
+                  <p id={`recipient-error-${idx}`} className="mt-1 text-xs text-accent-red">{rowErrors[idx]}</p>
+                )}
               </div>
             ))}
           </div>
         )}
 
-        <div>
-          <Field label="Token Address" value={token} onChange={handleTokenChange} placeholder="C..." />
-          {tokenBalance && (
-            <p className="mt-1 text-xs text-text-muted">
-              Available funding balance: <span className="font-mono text-text-primary">{tokenBalance}</span> units
-            </p>
-          )}
-        </div>
-
-        <Field
-          label={isMulti ? "Total Amount (Calculated)" : "Total Amount"}
-          type="number"
-          value={totalAmount}
-          onChange={setTotalAmount}
-          placeholder="1000000"
-        />
+        <Field label="Token Address" value={token} onChange={setToken} placeholder="C..." />
+        {isMulti ? (
+          <p className="text-sm text-text-muted">Total Amount (Calculated): {calculatedTotal.toString()}</p>
+        ) : (
+          <Field label="Total Amount" type="number" value={totalAmount} onChange={setTotalAmount} placeholder="1000000" />
+        )}
         <Field label="Duration (ledgers)" type="number" value={duration} onChange={setDuration} placeholder="e.g. 1440 (~2 hrs)" />
         <Field label="Label" value={label} onChange={setLabel} placeholder="Salary stream" maxLength={64} showCounter />
         {errorMessage && (
@@ -197,7 +185,7 @@ export default function CreateStreamPage() {
         )}
         <button
           type="submit"
-          disabled={txStatus === 'pending'}
+          disabled={txStatus === 'pending' || txStatus === 'success'}
           className="w-full py-3 rounded-lg bg-accent-green text-white font-medium hover:opacity-90 disabled:opacity-50 transition-opacity"
         >
           {txStatus === 'pending' ? 'Submitting...' : 'Create Stream'}
