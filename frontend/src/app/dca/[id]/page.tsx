@@ -10,6 +10,7 @@ import { DetailPageSkeleton } from '@/components/Skeleton';
 import { ShareModal } from '@/components/ShareModal';
 import { DetailErrorView, DetailNotFoundView } from '@/components/DetailStateView';
 import { scheduleDuplicateHref, type DCAEntry, type DCAExecution } from '@/types';
+import { sumBaseUnits, totalExecutions } from '@/lib/utils';
 
 const HISTORY_PAGE_SIZE = 10;
 
@@ -127,9 +128,10 @@ export default function DCADetailPage() {
   }
 
   const completed = dca.executions_completed;
+  // BigInt division: Number(...) would round large stroop budgets first.
   const totalExecs = dca.total_budget && dca.amount_per_swap
-    ? Math.floor(Number(dca.total_budget) / Number(dca.amount_per_swap))
-    : 0;
+    ? totalExecutions(dca.total_budget, dca.amount_per_swap).toString()
+    : '0';
 
   return (
     <div className="max-w-lg mx-auto">
@@ -241,6 +243,17 @@ function ExecutionHistory({
   onPageChange: (page: number) => void;
 }) {
   const pageCount = Math.ceil(total / pageSize);
+  // Execution totals stay in base units (BigInt) end to end and are only
+  // formatted as strings at render time, so large amounts never round.
+  let totalIn: string | null = null;
+  let totalOut: string | null = null;
+  try {
+    totalIn = sumBaseUnits(executions.map(r => r.amount_in)).toString();
+    totalOut = sumBaseUnits(executions.map(r => r.amount_out)).toString();
+  } catch {
+    totalIn = null;
+    totalOut = null;
+  }
 
   return (
     <section className="mt-6">
@@ -289,6 +302,14 @@ function ExecutionHistory({
                   </td>
                 </tr>
               ))}
+              {totalIn !== null && totalOut !== null && (
+                <tr className="border-t border-border font-semibold">
+                  <td className="px-3 py-2 text-text-muted" colSpan={2}>Total (this page)</td>
+                  <td className="px-3 py-2 font-mono text-text-primary text-right">{totalIn}</td>
+                  <td className="px-3 py-2 font-mono text-text-primary text-right">{totalOut}</td>
+                  <td className="px-3 py-2" />
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
