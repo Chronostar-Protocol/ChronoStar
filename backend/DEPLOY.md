@@ -1,5 +1,10 @@
 # ChronoStar Backend Deployment
 
+> **The canonical deployment reference is now the documentation site:**
+> [Operations › Backend Deployment](https://chronostar-protocol.github.io/ChronoStar/operations/backend-deployment/)
+>
+> This file is kept as a pointer for contributors who navigate directly to the `backend/` directory.
+
 This guide covers deploying the ChronoStar backend API service (Node.js 22 + Express) to Render or standalone servers.
 
 ## Prerequisites

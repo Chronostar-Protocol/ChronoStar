@@ -15,6 +15,12 @@ contractmeta!(
 );
 
 
+#[contracttype]
+#[derive(Clone)]
+pub enum DataKey {
+    Keeper(Address),
+    Claim(Symbol, u64),
+}
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -114,7 +120,8 @@ impl KeeperCoordinator {
 #[cfg(test)]
 mod test {
     use super::*;
-    use soroban_sdk::testutils::{Address as _, Ledger};
+    use soroban_sdk::testutils::{Address as _, Events, Ledger};
+    use soroban_sdk::IntoVal;
 
     #[test]
     fn two_keepers_contend_and_expiry_restores_liveness() {
@@ -136,6 +143,97 @@ mod test {
             client.get_claim(&symbol_short!("dca"), &42).unwrap().keeper,
             second
         );
+    }
+
+    // ---- event payload stability tests (#619) ----
+
+    #[test]
+    fn register_event_topics_and_payload() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract = env.register(KeeperCoordinator, ());
+        let client = KeeperCoordinatorClient::new(&env, &contract);
+        let keeper = Address::generate(&env);
+
+        client.register(&keeper);
+
+        let events = env.events().all();
+        let ev = events.last().unwrap();
+        // topics: ("register", keeper)
+        let topics = ev.1.clone();
+        assert_eq!(topics.get(0).unwrap(), symbol_short!("register").into_val(&env));
+        assert_eq!(topics.get(1).unwrap(), keeper.into_val(&env));
+        // data: ()  — empty tuple
+        assert_eq!(ev.2, ().into_val(&env));
+    }
+
+    #[test]
+    fn unregister_event_topics_and_payload() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract = env.register(KeeperCoordinator, ());
+        let client = KeeperCoordinatorClient::new(&env, &contract);
+        let keeper = Address::generate(&env);
+
+        client.register(&keeper);
+        client.unregister(&keeper);
+
+        let events = env.events().all();
+        let ev = events.last().unwrap();
+        // topics: ("remove", keeper)
+        let topics = ev.1.clone();
+        assert_eq!(topics.get(0).unwrap(), symbol_short!("remove").into_val(&env));
+        assert_eq!(topics.get(1).unwrap(), keeper.into_val(&env));
+        assert_eq!(ev.2, ().into_val(&env));
+    }
+
+    #[test]
+    fn claim_event_topics_and_payload() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract = env.register(KeeperCoordinator, ());
+        let client = KeeperCoordinatorClient::new(&env, &contract);
+        let keeper = Address::generate(&env);
+
+        client.register(&keeper);
+        client.claim(&symbol_short!("dca"), &1, &keeper, &5);
+
+        let events = env.events().all();
+        let ev = events.last().unwrap();
+        // topics: ("claimed", resource, id)
+        let topics = ev.1.clone();
+        assert_eq!(topics.get(0).unwrap(), symbol_short!("claimed").into_val(&env));
+        assert_eq!(topics.get(1).unwrap(), symbol_short!("dca").into_val(&env));
+        assert_eq!(topics.get(2).unwrap(), 1u64.into_val(&env));
+        // data: (keeper, expires_at)
+        let (emitted_keeper, emitted_expires): (Address, u32) = ev.2.clone().into_val(&env);
+        assert_eq!(emitted_keeper, keeper);
+        // sequence starts at 0, ttl=5 → expires_at = 5
+        assert_eq!(emitted_expires, 5u32);
+    }
+
+    #[test]
+    fn release_event_topics_and_payload() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract = env.register(KeeperCoordinator, ());
+        let client = KeeperCoordinatorClient::new(&env, &contract);
+        let keeper = Address::generate(&env);
+
+        client.register(&keeper);
+        client.claim(&symbol_short!("dca"), &99, &keeper, &5);
+        client.release(&symbol_short!("dca"), &99, &keeper);
+
+        let events = env.events().all();
+        let ev = events.last().unwrap();
+        // topics: ("released", resource, id)
+        let topics = ev.1.clone();
+        assert_eq!(topics.get(0).unwrap(), symbol_short!("released").into_val(&env));
+        assert_eq!(topics.get(1).unwrap(), symbol_short!("dca").into_val(&env));
+        assert_eq!(topics.get(2).unwrap(), 99u64.into_val(&env));
+        // data: keeper address
+        let emitted_keeper: Address = ev.2.clone().into_val(&env);
+        assert_eq!(emitted_keeper, keeper);
     }
 
     #[test]

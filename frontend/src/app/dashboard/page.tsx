@@ -3,8 +3,9 @@
 import Link from 'next/link';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useWallet } from '@/lib/store';
-import { api, getApiErrorMessage } from '@/lib/api';
+import { api, getApiErrorMessage, isServiceUnavailableError, type ServiceUnavailableError } from '@/lib/api';
 import { DashboardSkeleton } from '@/components/Skeleton';
+import { ServiceUnavailableState } from '@/components/ServiceUnavailableState';
 import { useI18n } from '@/lib/i18n';
 import { dashboardSchedulesCsv, type VaultEntry, type StreamEntry, type DCAEntry } from '@/types';
 
@@ -42,6 +43,7 @@ export default function DashboardPage() {
   const [streams, setStreams] = useState<StreamEntry[]>([]);
   const [dcas, setDcas] = useState<DCAEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [unavailableError, setUnavailableError] = useState<ServiceUnavailableError | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [isStale, setIsStale] = useState(false);
   const activeRequest = useRef<AbortController | null>(null);
@@ -53,6 +55,7 @@ export default function DashboardPage() {
     activeRequest.current = controller;
     if (!address) { setLoading(false); return; }
     setError(null);
+    setUnavailableError(null);
     setLoading(true);
     const options = { signal: controller.signal };
     Promise.all([
@@ -68,7 +71,11 @@ export default function DashboardPage() {
       })
       .catch((err) => {
         if (!controller.signal.aborted) {
-          setError(getApiErrorMessage(err));
+          if (isServiceUnavailableError(err)) {
+            setUnavailableError(err);
+          } else {
+            setError(getApiErrorMessage(err));
+          }
           setIsStale(true);
         }
       })
@@ -149,6 +156,10 @@ export default function DashboardPage() {
         </div>
       </div>
     );
+  }
+
+  if (unavailableError) {
+    return <ServiceUnavailableState retryAfter={unavailableError.retryAfter} onRetry={fetchData} />;
   }
 
   if (error) {

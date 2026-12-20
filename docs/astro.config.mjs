@@ -35,6 +35,7 @@ export default defineConfig({
           label: 'Operations & Runbooks',
           items: [
             { label: 'Release Guide', link: '/operations/release-guide/' },
+            { label: 'Backend Deployment', link: '/operations/backend-deployment/' },
             { label: 'Testnet Reset Recovery', link: '/operations/testnet-reset-recovery/' },
             { label: 'Event-Store Backup & Restore', link: '/operations/event-store-backup/' },
             { label: 'Frontend Deployment', link: '/operations/frontend-deployment/' },
