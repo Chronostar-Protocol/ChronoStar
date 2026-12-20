@@ -46,3 +46,18 @@ Should return HTTP 200 with service status and contract bindings.
 ## Testnet Reset Recovery
 
 When the Stellar Testnet is reset by SDF, all contract IDs change and existing event streams become invalid. Refer to the [Testnet Reset Recovery Runbook](../docs/src/content/docs/operations/testnet-reset-recovery.md) for instructions on updating contract addresses and resetting the backend event store.
+
+## Local API load budgets
+
+With backend dependencies installed, run `node scripts/ci-load-server.js` from
+`backend/` in one terminal and `npm run test:load` in another. The fixture boots
+the actual API with an in-memory event store and deterministic RPC responses.
+The harness accepts only loopback HTTP targets; it must not be pointed at a
+deployment. Set `TEST_PORT` in both terminals to change the port from 3001.
+
+Every scenario must meet the default p50/p95/p99 budgets (50/150/300 ms) and
+the maximum error fraction (0.01, or 1%). Override them with
+`BUDGET_P50_MS`, `BUDGET_P95_MS`, `BUDGET_P99_MS` and
+`BUDGET_MAX_ERROR_RATE`. The script prints the failing scenario and budget and
+exits nonzero for any violation. SSE timing measures the time to connect and
+receive headers, not the lifetime of the stream.
