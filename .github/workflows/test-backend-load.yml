@@ -23,8 +23,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: backend/package-lock.json
-      - run: npm ci
+          cache-dependency-path: package-lock.json
+      - name: Install backend from the root workspace lock
+        working-directory: .
+        run: npm ci --workspace backend
       - run: node --test scripts/ci-load-test.test.js
       - name: Run load test with mocked dependencies
         shell: bash
