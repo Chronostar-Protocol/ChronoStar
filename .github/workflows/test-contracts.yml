@@ -27,14 +27,22 @@ jobs:
         working-directory: contract
 
   msrv:
-    name: Verify Minimum Supported Rust Version (#449)
+    name: Verify Minimum Supported Rust Version (#449, #616)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Install MSRV Rust toolchain (1.80.0)
+      - name: Verify MSRV sources agree
+        run: |
+          toolchain_ver=$(grep '^channel' rust-toolchain.toml | sed 's/.*"\(.*\)"/\1/')
+          cargo_ver=$(grep '^rust-version' contract/Cargo.toml | sed 's/.*"\(.*\)"/\1/')
+          if [ "$toolchain_ver" != "$cargo_ver" ]; then
+            echo "MSRV mismatch: rust-toolchain.toml=$toolchain_ver, contract/Cargo.toml=$cargo_ver"
+            exit 1
+          fi
+          echo "MSRV consistent: $toolchain_ver"
+      - name: Install MSRV Rust toolchain from rust-toolchain.toml
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          toolchain: '1.80.0'
           target: wasm32-unknown-unknown
       - name: Verify compilation on MSRV
         run: cargo check --target wasm32-unknown-unknown --release
