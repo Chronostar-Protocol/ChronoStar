@@ -85,3 +85,116 @@ describe("WalletProvider Freighter Events (#291)", () => {
     expect(removeEventListenerSpy).toHaveBeenCalledWith("focus", expect.any(Function));
   });
 });
+
+describe("WalletProvider atomic account+network updates (#638)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    (freighter.isConnected as any).mockResolvedValue(true);
+    (freighter.getPublicKey as any).mockResolvedValue("GBZXN7PIRZGNMHGA728RGRTDG");
+    (freighter.getNetworkDetails as any).mockResolvedValue({
+      network: "TESTNET",
+      networkPassphrase: "Test SDF Network ; September 2015",
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("re-fetches both address and network when accountChanged fires (#638)", async () => {
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <WalletProvider>{children}</WalletProvider>
+    );
+    const { result } = renderHook(() => useWallet(), { wrapper });
+    await act(async () => {});
+
+    // Simulate an account switch — Freighter also updates the network passphrase
+    (freighter.getPublicKey as any).mockResolvedValue("GNEWACCOUNTXYZ");
+    (freighter.getNetworkDetails as any).mockResolvedValue({
+      network: "PUBLIC",
+      networkPassphrase: "Public Global Stellar Network ; September 2015",
+    });
+
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("accountChanged", { detail: {} }));
+    });
+
+    // Both values must reflect the new state atomically
+    expect(result.current.address).toBe("GNEWACCOUNTXYZ");
+    expect(result.current.network).toBe("PUBLIC");
+    expect(result.current.isNetworkMismatch).toBe(true);
+  });
+
+  it("re-fetches both address and network when networkChanged fires (#638)", async () => {
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <WalletProvider>{children}</WalletProvider>
+    );
+    const { result } = renderHook(() => useWallet(), { wrapper });
+    await act(async () => {});
+
+    (freighter.getPublicKey as any).mockResolvedValue("GNEWACCOUNTXYZ");
+    (freighter.getNetworkDetails as any).mockResolvedValue({
+      network: "PUBLIC",
+      networkPassphrase: "Public Global Stellar Network ; September 2015",
+    });
+
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("networkChanged", { detail: {} }));
+    });
+
+    expect(result.current.address).toBe("GNEWACCOUNTXYZ");
+    expect(result.current.network).toBe("PUBLIC");
+  });
+
+  it("increments networkKey when the passphrase changes and not otherwise (#638)", async () => {
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <WalletProvider>{children}</WalletProvider>
+    );
+    const { result } = renderHook(() => useWallet(), { wrapper });
+    await act(async () => {});
+    const initialKey = result.current.networkKey;
+
+    // Same network — key must not change
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("networkChanged", { detail: {} }));
+    });
+    expect(result.current.networkKey).toBe(initialKey);
+
+    // Different network — key must increment
+    (freighter.getNetworkDetails as any).mockResolvedValue({
+      network: "PUBLIC",
+      networkPassphrase: "Public Global Stellar Network ; September 2015",
+    });
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("networkChanged", { detail: {} }));
+    });
+    expect(result.current.networkKey).toBeGreaterThan(initialKey);
+  });
+
+  it("rapid sequential changes settle to the final wallet state (#638)", async () => {
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <WalletProvider>{children}</WalletProvider>
+    );
+    const { result } = renderHook(() => useWallet(), { wrapper });
+    await act(async () => {});
+
+    // Fire three rapid changes — each call to syncWalletState uses the latest mock
+    (freighter.getPublicKey as any)
+      .mockResolvedValueOnce("GINTERMEDIATE1")
+      .mockResolvedValueOnce("GINTERMEDIATE2")
+      .mockResolvedValue("GFINAL");
+    (freighter.getNetworkDetails as any).mockResolvedValue({
+      network: "TESTNET",
+      networkPassphrase: "Test SDF Network ; September 2015",
+    });
+
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("accountChanged", { detail: {} }));
+      window.dispatchEvent(new CustomEvent("networkChanged", { detail: {} }));
+      window.dispatchEvent(new CustomEvent("accountChanged", { detail: {} }));
+    });
+
+    // State must have settled to the last resolved value
+    expect(result.current.address).toBe("GFINAL");
+  });
+});
