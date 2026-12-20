@@ -1,0 +1,24 @@
+name: Validate Env Examples
+
+on:
+  pull_request:
+    paths:
+      - "backend/.env.example"
+      - "frontend/.env.example"
+      - "keeper/.env.example"
+      - "backend/src/config.js"
+      - "frontend/src/lib/config.ts"
+      - "keeper/src/config.js"
+      - "scripts/check-env-examples.js"
+
+jobs:
+  check:
+    name: Check .env.example drift
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate env examples against config readers
+        run: node --input-type=module --eval "$(cat scripts/check-env-examples.js)"
