@@ -120,7 +120,7 @@ describe("rate limit headers", () => {
 
     const throttled = await request(app).get("/");
     assert.strictEqual(throttled.status, 429);
-    assert.deepStrictEqual(throttled.body, { error: "slow down" });
+    assert.deepStrictEqual(throttled.body, { error: "slow down", code: "RATE_LIMITED" });
     assert.strictEqual(throttled.headers["ratelimit-limit"], "2");
     assert.strictEqual(throttled.headers["ratelimit-remaining"], "0");
     assert.ok(Number(throttled.headers["ratelimit-reset"]) > 0);

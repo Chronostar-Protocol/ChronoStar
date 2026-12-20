@@ -3,23 +3,24 @@ import { logger } from './logger.js';
 import { SorobanClient } from './soroban-client.js';
 import { createApp } from './app.js';
 
-// Fail fast instead of serving a healthy-looking API that errors on every request.
 const configProblems = getConfigProblems();
-if (configProblems.length > 0) {
-  logger.error(`Invalid backend configuration:\n${configProblems.map((p) => `  - ${p}`).join('\n')}`);
-  process.exit(1);
+let clients;
+if (configProblems.length === 0) {
+  const client = new SorobanClient();
+  clients = {
+    vault: { client, contractId: config.vaultContractId },
+    stream: { client, contractId: config.streamContractId },
+    dca: { client, contractId: config.dcaContractId },
+  };
+} else {
+  logger.error({ problems: configProblems }, 'backend started in diagnostics-only mode');
 }
 
-const client = new SorobanClient();
-
-const clients = {
-  vault: { client, contractId: config.vaultContractId },
-  stream: { client, contractId: config.streamContractId },
-  dca: { client, contractId: config.dcaContractId },
-};
-
-const server = createApp(clients, logger, undefined, { configProblems }).listen(config.port, () => {
-  logger.info({ port: config.port }, 'backend listening');
+const port = Number.isInteger(config.port) && config.port >= 1 && config.port <= 65535
+  ? config.port
+  : 3001;
+const server = createApp(clients, logger, undefined, { configProblems }).listen(port, () => {
+  logger.info({ port }, 'backend listening');
 });
 
 for (const signal of ['SIGTERM', 'SIGINT']) {

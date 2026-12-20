@@ -6,7 +6,7 @@ export const config = {
   dcaContractId: process.env.DCA_CONTRACT_ID || '',
   rpcUrl: process.env.STELLAR_RPC_URL || 'https://soroban-testnet.stellar.org',
   networkPassphrase: process.env.STELLAR_NETWORK_PASSPHRASE || 'Test SDF Network ; September 2015',
-  port: parseInt(process.env.PORT || '3001', 10),
+  port: Number(process.env.PORT || '3001'),
   trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
   publicBaseUrl: process.env.PUBLIC_BASE_URL?.replace(/\/$/, '') || '',
   maxSseConnections: parseInt(process.env.MAX_SSE_CONNECTIONS || '100', 10),

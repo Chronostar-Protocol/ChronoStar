@@ -10,7 +10,6 @@ import { createEventsRouter } from './routes/events.js';
 import { createStatsRouter } from './routes/stats.js';
 import { createDocsRouter } from './routes/docs.js';
 import { createLiveStreamRouter } from './routes/live-stream.js';
-import { EventStore } from './store.js';
 import { createEventStore } from './store.js';
 import { config } from './config.js';
 
@@ -25,38 +24,37 @@ export function createApp(clients, log = logger, store = createEventStore(), opt
 
   app.set('trust proxy', config.trustProxy);
 
+  app.use(pinoHttp({ logger: log, genReqId }));
   app.use(cors());
-  app.use(pinoHttp({
-    logger: log,
-    genReqId,
-  }));
-  app.use(express.json());
-  app.use(globalLimiter);
 
-  app.use('/api', createDocsRouter(undefined, config.publicBaseUrl));
-  app.use('/api/stream', createLiveStreamRouter(clients, log));
-  app.use('/api/schedules', createSchedulesRouter(clients.vault.client, clients.vault.contractId));
-  app.use('/api/streams', createStreamsRouter(clients.stream.client, clients.stream.contractId));
-  app.use('/api/dca', createDCARouter(clients.dca.client, clients.dca.contractId));
-  app.use('/api/events', createEventsRouter(clients, log, store));
-  app.use('/api/stats', createStatsRouter(clients));
+  function sendConfigUnavailable(res) {
+    return res.status(503).set('Cache-Control', 'no-store').json({
+      status: 'error',
+      code: ErrorCode.INVALID_CONFIG,
+      problems: configProblems,
+    });
+  }
 
   app.get('/healthz', (_req, res) => {
-    if (configProblems.length > 0) {
-      return res.status(503).json({
-        status: 'error',
-        code: ErrorCode.INVALID_CONFIG,
-        problems: configProblems,
-      });
-    }
-    return res.json({ status: 'ok' });
-  app.get('/healthz', (_req, res) => res.json({ status: 'ok' }));
-
-  app.use((err, _req, res, _next) => {
-    log.error({ err: err.message });
-    const status = Number.isInteger(err.statusCode) ? err.statusCode : 500;
-    res.status(status).json({ error: status === 502 ? 'upstream simulation failed' : 'internal server error' });
+    if (configProblems.length > 0) return sendConfigUnavailable(res);
+    return res.set('Cache-Control', 'no-store').json({ status: 'ok' });
   });
+
+  if (configProblems.length > 0) {
+    // Serve diagnostics but do not mount routes that depend on broken config.
+    app.use('/api', (_req, res) => sendConfigUnavailable(res));
+  } else {
+    app.use(globalLimiter);
+    app.use(express.json());
+
+    app.use('/api', createDocsRouter(undefined, config.publicBaseUrl));
+    app.use('/api/stream', createLiveStreamRouter(clients, log));
+    app.use('/api/schedules', createSchedulesRouter(clients.vault.client, clients.vault.contractId));
+    app.use('/api/streams', createStreamsRouter(clients.stream.client, clients.stream.contractId));
+    app.use('/api/dca', createDCARouter(clients.dca.client, clients.dca.contractId));
+    app.use('/api/events', createEventsRouter(clients, log, store));
+    app.use('/api/stats', createStatsRouter(clients));
+  }
 
   app.use(notFoundHandler);
 

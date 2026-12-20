@@ -7,12 +7,28 @@ on:
       - 'backend/**'
       - 'contract/**'
       - 'scripts/seed.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'keeper/package.json'
+      - 'docs/package.json'
+      - 'frontend/package.json'
+      - 'LICENSE'
+      - 'README.md'
+      - 'scripts/check-project-metadata*.js'
       - '.github/workflows/test-backend-integration.yml'
   pull_request:
     paths:
       - 'backend/**'
       - 'contract/**'
       - 'scripts/seed.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'keeper/package.json'
+      - 'docs/package.json'
+      - 'frontend/package.json'
+      - 'LICENSE'
+      - 'README.md'
+      - 'scripts/check-project-metadata*.js'
       - '.github/workflows/test-backend-integration.yml'
 
 jobs:
@@ -23,6 +39,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - run: npm run check:project-metadata
+      - run: node --test scripts/check-project-metadata.test.js
       - run: npm install
         working-directory: backend
       - run: npm run lint
