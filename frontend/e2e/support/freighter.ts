@@ -17,7 +17,7 @@ export function freighterMock({ connected = true, publicKey = DEFAULT_PUBLIC_KEY
       const req = event.data;
       if (!req || req.source !== 'FREIGHTER_EXTERNAL_MSG_REQUEST') return;
 
-      const response = { messagedId: req.messageId };
+      const response = { messageId: req.messageId };
       switch (req.type) {
         case 'REQUEST_CONNECTION_STATUS':
           response.isConnected = state.connected;
