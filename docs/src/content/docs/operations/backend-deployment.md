@@ -48,10 +48,10 @@ npm run dev            # starts on PORT (default 3001)
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /healthz` | Liveness probe — returns `200 OK` when the process is up |
+| `GET /healthz` | Configuration readiness: `200 OK` if valid, otherwise `503` |
 | `GET /api/stats` | Aggregated stats across all contracts (requires RPC connectivity) |
 
-The `/healthz` endpoint never calls Soroban or any external service. Use it for load-balancer and Render health checks. If the backend starts but `/api/stats` returns errors, verify `STELLAR_RPC_URL` and the contract addresses.
+The `/healthz` endpoint never calls Soroban or any external service. If startup configuration is invalid, the server exposes diagnostics only and the API returns `503`. An invalid `PORT` falls back to `3001` in diagnostics-only mode. Use it for load-balancer and Render health checks. If the backend starts but `/api/stats` returns errors, verify `STELLAR_RPC_URL` and the contract addresses.
 
 ## Persistence
 

@@ -42,7 +42,7 @@ paths:
     get:
       operationId: healthCheck
       summary: Health check
-      description: Returns the health status of the backend service.
+      description: Returns 200 when startup configuration is valid or 503 in diagnostics-only mode. This probe never calls Soroban RPC.
       tags:
         - System
       responses:
@@ -314,7 +314,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/ErrorResponse"
 
   /api/openapi.json:
     get:
@@ -714,6 +714,7 @@ components:
             - DCA_NOT_FOUND
             - RATE_LIMITED
             - INTERNAL_ERROR
+            - UPSTREAM_ERROR
           example: INVALID_ADDRESS
 
     ConfigErrorResponse:
@@ -798,7 +799,6 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
           example:
-            error: "Invalid Stellar address. Must be a G-starting 56-character public key."
             code: INVALID_ADDRESS
             error: "Invalid Stellar address. Expected an account (G...), contract (C...) or muxed account (M...) address."
 

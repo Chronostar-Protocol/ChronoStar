@@ -14,6 +14,8 @@ function validConfig(overrides = {}) {
     rpcUrl: "https://soroban-testnet.stellar.org",
     networkPassphrase: "Test SDF Network ; September 2015",
     port: 3001,
+    maxSseConnections: 100,
+    maxSsePerIp: 10,
     ...overrides,
   };
 }

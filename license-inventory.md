@@ -1,6 +1,8 @@
 # Dependency License Inventory & Policy Report
 
-Generated: 2026-11-22T10:52:56.353Z
+Generated: 2026-12-20T18:20:46.831Z
+
+Project: chronostar-root (MIT)
 
 ## Summary
 
