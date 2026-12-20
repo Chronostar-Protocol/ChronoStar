@@ -6,6 +6,8 @@ import { useWallet } from '@/lib/store';
 import { TxToast } from '@/components/TxToast';
 import { getAddressBook, saveAddressBookEntry, type AddressBookEntry } from '@/lib/addressBook';
 import { stellarAddressError } from '@/lib/stellarAddress';
+import { subscribeToLatestLedger } from '@/lib/ledger';
+import { estimateReleaseLedger } from '@/lib/utils';
 
 export default function CreateVaultPage() {
   const { address, isConnected } = useWallet();
@@ -19,6 +21,8 @@ export default function CreateVaultPage() {
   const [selectedDateTime, setSelectedDateTime] = useState('');
   const [timeZone, setTimeZone] = useState('UTC');
   const [approxLedgerPreview, setApproxLedgerPreview] = useState<number | null>(null);
+  const [currentLedger, setCurrentLedger] = useState<number | null>(null);
+  const [ledgerUnavailable, setLedgerUnavailable] = useState(false);
   const [expiresAfterLedger, setExpiresAfterLedger] = useState('');
   const [label, setLabel] = useState('');
   const [saveToBook, setSaveToBook] = useState(false);
@@ -31,6 +35,17 @@ export default function CreateVaultPage() {
   useEffect(() => {
     setSavedAddresses(getAddressBook());
   }, []);
+
+  // Live current ledger from the shared poller, so date estimates track the
+  // network instead of a hardcoded base ledger.
+  useEffect(
+    () =>
+      subscribeToLatestLedger(({ ledger, failed }) => {
+        if (ledger !== null) setCurrentLedger(ledger);
+        setLedgerUnavailable(failed && ledger === null);
+      }),
+    [],
+  );
 
   useEffect(() => {
     if (!searchParams.get('duplicate')) return;
@@ -58,18 +73,14 @@ export default function CreateVaultPage() {
       return;
     }
     const targetMs = new Date(val).getTime();
-    const nowMs = Date.now();
-    const diffSec = Math.floor((targetMs - nowMs) / 1000);
-    if (diffSec <= 0) {
-      setApproxLedgerPreview(null);
-      return;
-    }
-    // Stellar ledger time ~5 seconds per ledger
-    const baseLedger = 2000000;
-    const ledgersAhead = Math.floor(diffSec / 5);
-    const calculated = baseLedger + ledgersAhead;
+    // Estimate from the live ledger + configured seconds-per-ledger. When
+    // live data is unavailable the estimate is null: show the explicit
+    // fallback and leave the exact-ledger field for the user, never guess.
+    const calculated = estimateReleaseLedger(currentLedger, targetMs, Date.now());
     setApproxLedgerPreview(calculated);
-    setReleaseLedger(String(calculated));
+    if (calculated !== null) {
+      setReleaseLedger(String(calculated));
+    }
   // Update balance when token address changes
   const handleTokenChange = (newToken: string) => {
     setToken(newToken);
@@ -207,6 +218,14 @@ export default function CreateVaultPage() {
               {approxLedgerPreview && (
                 <p className="text-xs text-text-muted">
                   Approximate target ledger: <span className="font-mono text-accent-blue">{approxLedgerPreview}</span>
+                  {currentLedger !== null && <> (from current ledger {currentLedger})</>}
+                </p>
+              )}
+              {selectedDateTime && !approxLedgerPreview && (
+                <p className="text-xs text-accent-red">
+                  {ledgerUnavailable || currentLedger === null
+                    ? 'Current ledger unavailable — cannot estimate from this date. Switch to Exact Ledger and enter the release ledger manually.'
+                    : 'Pick a future date/time to estimate the release ledger.'}
                 </p>
               )}
             </div>
