@@ -34,14 +34,20 @@ export default defineConfig({
         {
           label: 'Operations & Runbooks',
           items: [
+            { label: 'Release Guide', link: '/operations/release-guide/' },
             { label: 'Backend Deployment', link: '/operations/backend-deployment/' },
             { label: 'Testnet Reset Recovery', link: '/operations/testnet-reset-recovery/' },
+            { label: 'Event-Store Backup & Restore', link: '/operations/event-store-backup/' },
+            { label: 'Frontend Deployment', link: '/operations/frontend-deployment/' },
+            { label: 'Scripts Reference', link: '/operations/scripts-reference/' },
           ],
         },
         {
           label: 'Keeper',
           items: [
             { label: 'Self-Hosting', link: '/keeper/self-hosting/' },
+            { label: 'Operations Runbook', link: '/keeper/operations-runbook/' },
+            { label: 'Coordinator Operator Guide', link: '/keeper/coordinator-operator-guide/' },
           ],
         },
         {

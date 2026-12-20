@@ -8,7 +8,8 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "node --test src/*.test.js src/watchers/*.test.js",
+    "test": "node --test src/*.test.js src/watchers/*.test.js src/dry-run-report.test.js",
+    "dry-run": "node src/dry-run-report.js --json",
     "lint": "eslint src/",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

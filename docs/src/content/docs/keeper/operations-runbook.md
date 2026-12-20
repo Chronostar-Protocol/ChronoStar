@@ -76,3 +76,81 @@ continue advancing during maintenance.
 1. **RPC Rate Limits / 429 Errors**: Switch `SOROBAN_RPC_URL` to secondary failover endpoint.
 2. **Keeper Out of Funds**: Transfer XLM to keeper public key to cover transaction fees.
 3. **High Fee Spike**: Increase `MAX_FEE_STROOPS` parameter during network congestion.
+
+## Dry-Run Consistency Report (#643)
+
+The dry-run report runs every watcher against one observed ledger snapshot
+without submitting any transaction. It is useful before deploying a new keeper
+version, after a network incident, and in scheduled monitoring routines.
+
+### Running the report
+
+```bash
+# From the keeper/ directory
+pnpm dry-run          # prints structured JSON to stdout
+pnpm dry-run | jq .   # pretty-print with jq
+```
+
+Required environment variables are the same as for a live keeper run (see
+`keeper/.env.example`).
+
+### Output format
+
+```json
+{
+  "generatedAt": "2026-12-19T13:00:00.000Z",
+  "ledger": 12345678,
+  "summary": {
+    "eligible": 3,
+    "skipped": 14,
+    "duplicates": 0
+  },
+  "eligible": [
+    { "watcher": "vault",  "id": 7,  "action": "release",      "releaseLedger": 12345670, "currentLedger": 12345678 },
+    { "watcher": "stream", "id": 2,  "action": "tick",          "nextTick": 12345600,      "currentLedger": 12345678 },
+    { "watcher": "dca",    "id": 11, "action": "execute_swap",  "nextExec": 12345000,      "currentLedger": 12345678 }
+  ],
+  "skipped": [
+    { "watcher": "vault", "id": 1, "reason": "NOT_DUE",    "releaseLedger": 12399000, "currentLedger": 12345678 },
+    { "watcher": "vault", "id": 3, "reason": "NOT_ACTIVE", "status": "Released" }
+  ],
+  "duplicates": []
+}
+```
+
+### Skip reason codes
+
+| Code | Meaning |
+|------|---------|
+| `NOT_ACTIVE` | Entry exists but its status is not `Active` |
+| `NOT_DUE` | Active entry whose deadline is in the future |
+| `NO_ENTRY` | Contract returned an empty entry for this id |
+| `READ_ERROR` | RPC call failed; `detail` carries the error message |
+
+### Duplicate claims
+
+The `duplicates` array lists any `eligible` entries that appear more than once
+(same watcher + id). A non-empty `duplicates` list indicates that two keeper
+processes are seeing the same work unit; verify that coordination is active and
+that only one keeper holds the claim for those entries.
+
+### Programmatic use
+
+```js
+import { SorobanClient } from './src/soroban-client.js';
+import { runDryRunReport } from './src/dry-run-report.js';
+
+const client = new SorobanClient();
+await client.init();
+
+const report = await runDryRunReport(client, {
+  vaultContractId:  process.env.VAULT_CONTRACT_ID,
+  streamContractId: process.env.STREAM_CONTRACT_ID,
+  dcaContractId:    process.env.DCA_CONTRACT_ID,
+});
+
+if (report.summary.duplicates > 0) {
+  console.error('Duplicate claims detected — investigate coordination state');
+  process.exit(1);
+}
+```
