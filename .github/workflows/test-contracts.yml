@@ -5,10 +5,12 @@ on:
     branches: [master]
     paths:
       - 'contract/**'
+      - 'scripts/check-wasm-budget*.js'
       - '.github/workflows/test-contracts.yml'
   pull_request:
     paths:
       - 'contract/**'
+      - 'scripts/check-wasm-budget*.js'
       - '.github/workflows/test-contracts.yml'
 
 jobs:
@@ -61,8 +63,10 @@ jobs:
       - run: cargo test
         working-directory: contract
       - uses: taiki-e/install-action@cargo-tarpaulin
-        continue-on-error: true
-      - run: cargo tarpaulin --out Xml --timeout 120 || true
+      - name: Generate required coverage report
+        run: |
+          cargo tarpaulin --out Xml --timeout 120
+          test -s cobertura.xml
         working-directory: contract
       - uses: actions/upload-artifact@v4
         if: always()
@@ -153,16 +157,29 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - name: Read the pinned contract Rust toolchain
+        id: contract-rust
+        run: |
+          channel=$(sed -nE 's/^channel[[:space:]]*=[[:space:]]*"([0-9]+\.[0-9]+\.[0-9]+)"[[:space:]]*$/\1/p' contract/rust-toolchain.toml)
+          test -n "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
+          toolchain: ${{ steps.contract-rust.outputs.channel }}
           target: wasm32-unknown-unknown
       - name: Build optimized release contracts
-        run: cargo build --target wasm32-unknown-unknown --release
+        run: |
+          rustc --version
+          cargo --version
+          cargo build --target wasm32-unknown-unknown --release
         working-directory: contract
+      - name: Test the WASM budget checker
+        run: node --test scripts/check-wasm-budget.test.js
       - name: Verify WASM byte sizes against budgets
         run: node scripts/check-wasm-budget.js
       - name: Upload WASM size budget report
         uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: wasm-size-report
           path: |

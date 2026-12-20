@@ -12,6 +12,7 @@ describe('config', () => {
     assert.equal(config.logLevel, 'info');
     assert.equal(config.retryMaxAttempts, 5);
     assert.equal(config.retryBaseDelayMs, 1000);
+    assert.equal(config.retryMaxDelayMs, 30000);
     assert.equal(config.maxFeeStroops, 1000000);
     assert.equal(config.dailyFeeBudgetStroops, 50000000);
     assert.equal(config.journalMaxEntries, 500);
@@ -32,6 +33,7 @@ describe('validateConfig', () => {
           port: 3002,
           retryMaxAttempts: 5,
           retryBaseDelayMs: 1000,
+          retryMaxDelayMs: 30000,
           maxFeeStroops: 1000000,
           dailyFeeBudgetStroops: 50000000,
           journalMaxEntries: 500,
@@ -54,6 +56,7 @@ describe('validateConfig', () => {
         port: 3002,
         retryMaxAttempts: 5,
         retryBaseDelayMs: 1000,
+      retryMaxDelayMs: 30000,
         maxFeeStroops: 1000000,
         dailyFeeBudgetStroops: 50000000,
         journalMaxEntries: 500,
@@ -73,6 +76,7 @@ describe('validateConfig', () => {
         port: 3002,
         retryMaxAttempts: 5,
         retryBaseDelayMs: 1000,
+      retryMaxDelayMs: 30000,
         maxFeeStroops: 1000000,
         dailyFeeBudgetStroops: 50000000,
         journalMaxEntries: 500,
@@ -92,6 +96,7 @@ describe('validateConfig', () => {
       port: 3002,
       retryMaxAttempts: 5,
       retryBaseDelayMs: 1000,
+      retryMaxDelayMs: 30000,
       maxFeeStroops: 1000000,
       dailyFeeBudgetStroops: 50000000,
       journalMaxEntries: 500,
@@ -109,5 +114,34 @@ describe('validateConfig', () => {
       () => validateConfig({ ...valid, journalMaxEntries: 0 }),
       /JOURNAL_MAX_ENTRIES must be a positive number/
     );
+  });
+});
+
+describe('retry delay bounds', () => {
+  it('rejects inverted and unsupported delay settings', async () => {
+    const { config, validateConfig } = await import('./config.js');
+    const cfg = { ...config, keeperSecret: 'test', vaultContractId: 'test' };
+    assert.throws(
+      () => validateConfig({ ...cfg, retryBaseDelayMs: 1001, retryMaxDelayMs: 1000 }),
+      /RETRY_BASE_DELAY_MS must be less than or equal to RETRY_MAX_DELAY_MS/,
+    );
+    for (const invalid of [-1, NaN, 2_147_483_648]) {
+      assert.throws(
+        () => validateConfig({ ...cfg, retryMaxDelayMs: invalid }),
+        /RETRY_MAX_DELAY_MS must be a whole number/,
+      );
+    }
+  });
+
+  it('accepts equal, zero, and ascending delays and caps the backoff', async () => {
+    const { config, validateConfig, retryDelayMs } = await import('./config.js');
+    const cfg = { ...config, keeperSecret: 'test', vaultContractId: 'test' };
+    for (const [base, maximum, expected] of [[0, 0, 0], [1000, 1000, 1000], [1000, 2500, 2500]]) {
+      const limits = { ...cfg, retryBaseDelayMs: base, retryMaxDelayMs: maximum };
+      assert.doesNotThrow(() => validateConfig(limits));
+      assert.equal(retryDelayMs(1, limits), base);
+      assert.equal(retryDelayMs(3, limits), expected);
+      assert.equal(retryDelayMs(1024, limits), expected);
+    }
   });
 });

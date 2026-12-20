@@ -10,7 +10,7 @@ import {
   rpc,
   scValToNative,
 } from "@stellar/stellar-sdk";
-import { config } from "./config.js";
+import { config, retryDelayMs } from "./config.js";
 import { logger } from "./logger.js";
 import {
   FeeBudgetController,
@@ -113,7 +113,7 @@ export class SorobanClient {
           "Failed to verify network identity; retrying"
         );
         if (attempt < config.retryMaxAttempts) {
-          await sleep(config.retryBaseDelayMs * Math.pow(2, attempt - 1));
+          await sleep(retryDelayMs(attempt));
         }
       }
     }
@@ -358,7 +358,7 @@ export class SorobanClient {
           }
         }
         if (attempt < config.retryMaxAttempts) {
-          const delay = config.retryBaseDelayMs * Math.pow(2, attempt - 1);
+          const delay = retryDelayMs(attempt);
           await sleep(delay);
         }
       }
