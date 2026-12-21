@@ -47,9 +47,11 @@ Deploys contracts to a local sandbox or testnet and seeds them with representati
 
 | Item | Value |
 |------|-------|
-| **Usage** | `node scripts/seed.js` |
-| **Environment** | `STELLAR_RPC_URL` (default `http://localhost:8000/soroban/rpc`), `STELLAR_NETWORK_PASSPHRASE`, `STELLAR_SOURCE_SECRET` |
-| **Artifacts** | Prints deployed contract IDs; creates 1 vault, 2 streams, 1 DCA policy |
+| **Usage** | `node scripts/seed.js [--skip-coordinator]` |
+| **Environment** | `STELLAR_RPC_URL` (default `http://localhost:8000/soroban/rpc`), `STELLAR_NETWORK_PASSPHRASE`, `SEED_SOURCE`, `SEED_RECIPIENT_A`, `SEED_RECIPIENT_B`, `VAULT_CONTRACT_ID` / `STREAM_CONTRACT_ID` / `DCA_CONTRACT_ID` (reuse deployed contracts), `COORDINATOR_CONTRACT_ID`, `SEED_KEEPER` (default `chrono-keeper`), `SEED_SKIP_COORDINATOR=1` |
+| **Artifacts** | Prints a JSON summary with deployed contract IDs and per-run `counts`. It tries to create 1 vault, 2 streams and 1 DCA policy, and registers one keeper with the coordinator |
+| **Counts** | For each of `vaults`, `streams`, `dcas` and `coordinatorRegistrations`, the summary reports `created`, `skipped` and `failed` for **this run**, plus `errors` and `skipped` reasons. A failed record does not stop the others, and the script exits 1 if any record failed |
+| **Coordinator** | Uses `COORDINATOR_CONTRACT_ID`, or deploys `keeper_coordinator.wasm` if it is built. If neither exists, the step is reported as skipped, not failed. Registration checks `is_registered` first, so re-running never registers the keeper twice. Pass `--skip-coordinator` or set `SEED_SKIP_COORDINATOR=1` to leave it out |
 | **Mutates** | Yes — deploys contracts and submits setup transactions |
 
 ---

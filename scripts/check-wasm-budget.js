@@ -6,6 +6,35 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/**
+ * Repository root, resolved from this file's location rather than the
+ * current working directory, so the script behaves the same whether it is
+ * run from the root, `contract/`, `scripts/` or anywhere else (#708).
+ */
+export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/**
+ * Directory the reports are written to: the repository root by default
+ * (where CI uploads them from), or `WASM_REPORT_DIR` when set. A relative
+ * `WASM_REPORT_DIR` is resolved against the repository root, not the cwd.
+ */
+export function resolveReportDir(env = process.env, repoRoot = REPO_ROOT) {
+  const configured = env.WASM_REPORT_DIR;
+  if (!configured) return repoRoot;
+  return path.isAbsolute(configured) ? configured : path.resolve(repoRoot, configured);
+}
+
+/** Writes wasm-size-report.md and wasm-size-report.json, returning their paths. */
+export function writeReports(res, reportDir = resolveReportDir()) {
+  fs.mkdirSync(reportDir, { recursive: true });
+  const mdPath = path.join(reportDir, 'wasm-size-report.md');
+  const jsonPath = path.join(reportDir, 'wasm-size-report.json');
+  fs.writeFileSync(mdPath, res.md, 'utf8');
+  fs.writeFileSync(jsonPath, JSON.stringify(res.json, null, 2), 'utf8');
+  return { mdPath, jsonPath };
+}
 
 // Budget limits in bytes
 export const DEFAULT_BUDGETS = {
@@ -38,6 +67,7 @@ export function checkWasmBudgets({
   ],
   budgets = DEFAULT_BUDGETS,
   mockSizes = null,
+  repoRoot = REPO_ROOT,
 } = {}) {
   const report = [];
   const violations = [];
@@ -51,7 +81,8 @@ export function checkWasmBudgets({
       foundPath = `mock/${name}.wasm`;
     } else {
       for (const dir of searchDirs) {
-        const candidate = path.resolve(dir, `${name}.wasm`);
+        // Relative search dirs are relative to the repository root (#708).
+        const candidate = path.resolve(repoRoot, dir, `${name}.wasm`);
         if (fs.existsSync(candidate)) {
           size = fs.statSync(candidate).size;
           foundPath = candidate;
@@ -123,10 +154,9 @@ if (process.argv[1] && process.argv[1].endsWith('check-wasm-budget.js')) {
   console.log('Checking contract WASM size budgets (#438)...');
   const res = checkWasmBudgets();
 
-  fs.writeFileSync('wasm-size-report.md', res.md, 'utf8');
-  fs.writeFileSync('wasm-size-report.json', JSON.stringify(res.json, null, 2), 'utf8');
+  const { mdPath, jsonPath } = writeReports(res);
 
-  console.log('Generated wasm-size-report.md and wasm-size-report.json.');
+  console.log(`Generated ${mdPath} and ${jsonPath}.`);
 
   if (!res.valid) {
     console.error(`\x1b[31m[ERROR]\x1b[0m ${res.violations.length} contract(s) exceeded size budget!`);

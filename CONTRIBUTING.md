@@ -124,6 +124,8 @@ actionlint -color
 npm run check:wasm-budget
 ```
 
+The WASM budget check can be run from any directory. It looks for contract artifacts under `contract/` relative to the repository root, and writes `wasm-size-report.md` and `wasm-size-report.json` to the repository root, which is where CI uploads them from. Set `WASM_REPORT_DIR` to write them somewhere else; a relative value is resolved against the repository root.
+
 ## Branch & Commit Conventions
 
 - **Branch naming:** `feature/short-description`, `fix/short-description`, `docs/short-description`
