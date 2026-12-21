@@ -19,12 +19,12 @@ Builds all three Soroban contracts and deploys them to the target network in a s
 
 | Item | Value |
 |------|-------|
-| **Usage** | `bash scripts/deploy-all.sh [testnet\|mainnet]` |
-| **Arguments** | `NETWORK` positional arg (default `testnet`) |
-| **Environment** | `stellar` CLI on PATH, Stellar identity named `deployer` funded with XLM |
+| **Usage** | `scripts/deploy-all.sh [--dry-run] [testnet\|mainnet]` (runs under bash via its shebang) |
+| **Arguments** | `NETWORK` positional arg (default `testnet`); `--dry-run` prints the build and deploy commands without submitting anything |
+| **Environment** | `stellar` CLI on PATH (or `STELLAR_CLI`); `STELLAR_DEPLOYER`, the Stellar CLI identity alias used as `--source` (default `deployer`), which must exist and be funded with XLM. The script checks the identity before building and exits with a clear error if it is missing. `DRY_RUN=1` is the same as `--dry-run` |
 | **Artifacts** | Prints three contract IDs (`VAULT_ID`, `STREAM_ID`, `DCA_ID`) to stdout |
 | **Mutates** | Yes — submits deploy transactions on-chain |
-| **Notes** | Calls `stellar contract build` then `stellar contract deploy` for each contract; exits non-zero on any failure |
+| **Notes** | Runs with `set -euo pipefail`: any failed command, including the build, stops the script before later contracts are deployed. Covered by `scripts/deploy-all.test.js` |
 
 ---
 
@@ -34,8 +34,8 @@ Regenerates the JSON ABI specs for all contracts from the compiled WASM.
 
 | Item | Value |
 |------|-------|
-| **Usage** | `bash scripts/generate-contract-specs.sh` |
-| **Environment** | `stellar` CLI on PATH; contracts must be built first |
+| **Usage** | `bash scripts/generate-contract-specs.sh` (`--list` prints the contract crates and exits) |
+| **Environment** | `cargo`, the `stellar` CLI and **`python3`** on PATH (override the interpreter with `PYTHON`). A bare `python` is not required |
 | **Artifacts** | `contract/*/spec.json` files |
 | **Mutates** | Writes local files only |
 
