@@ -1,0 +1,30 @@
+name: SDK Version Drift
+
+on:
+  pull_request:
+    paths:
+      - "backend/package.json"
+      - "backend/package-lock.json"
+      - "frontend/package.json"
+      - "frontend/package-lock.json"
+      - "keeper/package.json"
+      - "keeper/package-lock.json"
+      - "docs/src/content/docs/getting-started/version-compatibility.md"
+      - "scripts/check-sdk-versions.js"
+      - "scripts/check-sdk-versions.test.js"
+
+jobs:
+  drift:
+    name: Report @stellar/stellar-sdk drift (#712)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Unit tests for the drift check
+        run: node --test scripts/check-sdk-versions.test.js
+      - name: Report drift across workspaces
+        # --report: drift shows up as PR warnings without blocking. Drop the
+        # flag once backend and frontend are on the same major as the keeper.
+        run: node scripts/check-sdk-versions.js --report
