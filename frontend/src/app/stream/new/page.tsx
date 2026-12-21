@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useWallet } from '@/lib/store';
 import { TxToast } from '@/components/TxToast';
 import { stellarAddressError } from '@/lib/stellarAddress';
+import { streamDurationError } from '@/lib/streamDuration';
 
 export default function CreateStreamPage() {
   const { address, isConnected } = useWallet();
@@ -17,6 +18,7 @@ export default function CreateStreamPage() {
   const [tokenBalance, setTokenBalance] = useState<string | null>(null);
   const [totalAmount, setTotalAmount] = useState('');
   const [duration, setDuration] = useState('');
+  const [durationTouched, setDurationTouched] = useState(false);
   const [label, setLabel] = useState('');
   const [txStatus, setTxStatus] = useState<null | 'pending' | 'success' | 'error'>(null);
   const [txHash, setTxHash] = useState<string | null>(null);
@@ -63,9 +65,14 @@ export default function CreateStreamPage() {
     setRecipients(updated);
   };
 
+  const durationError = durationTouched ? streamDurationError(duration) : undefined;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!address || txStatus === 'pending') return;
+
+    setDurationTouched(true);
+    if (streamDurationError(duration)) return;
 
     const targetRecipient = isMulti ? recipients[0].address : recipient;
     const recipientErr = stellarAddressError(targetRecipient);
@@ -190,7 +197,19 @@ export default function CreateStreamPage() {
           onChange={setTotalAmount}
           placeholder="1000000"
         />
-        <Field label="Duration (ledgers)" type="number" value={duration} onChange={setDuration} placeholder="e.g. 1440 (~2 hrs)" />
+        <div>
+          <Field
+            label="Duration (ledgers)"
+            type="number"
+            value={duration}
+            onChange={setDuration}
+            onBlur={() => setDurationTouched(true)}
+            placeholder="e.g. 1440 (~2 hrs)"
+          />
+          {durationError && (
+            <p role="alert" className="mt-1 text-xs text-accent-red">{durationError}</p>
+          )}
+        </div>
         <Field label="Label" value={label} onChange={setLabel} placeholder="Salary stream" maxLength={64} showCounter />
         {errorMessage && (
           <p role="alert" className="text-sm text-accent-red">{errorMessage}</p>
@@ -213,8 +232,8 @@ export default function CreateStreamPage() {
   );
 }
 
-function Field({ label, type = 'text', value, onChange, placeholder, maxLength, showCounter }: {
-  label: string; type?: string; value: string; onChange: (v: string) => void; placeholder?: string; maxLength?: number; showCounter?: boolean;
+function Field({ label, type = 'text', value, onChange, onBlur, placeholder, maxLength, showCounter }: {
+  label: string; type?: string; value: string; onChange: (v: string) => void; onBlur?: () => void; placeholder?: string; maxLength?: number; showCounter?: boolean;
 }) {
   return (
     <div>
@@ -228,6 +247,7 @@ function Field({ label, type = 'text', value, onChange, placeholder, maxLength, 
         type={type}
         value={value}
         onChange={e => onChange(e.target.value)}
+        onBlur={onBlur}
         placeholder={placeholder}
         maxLength={maxLength}
         className="w-full px-3 py-2 rounded-lg border border-border bg-bg-card text-text-primary placeholder:text-text-muted/50 focus:outline-none focus:border-accent-green transition-colors"

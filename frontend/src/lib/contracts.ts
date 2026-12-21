@@ -10,6 +10,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { signTransaction } from "@stellar/freighter-api";
 import { config, getNetworkPassphrase } from "./config";
+import { MIN_STREAM_DURATION_LEDGERS } from "./streamDuration";
 
 export interface VaultParams {
   recipient: string;
@@ -291,6 +292,11 @@ export async function createStreamTx(
 ): Promise<{ hash: string; xdr?: string }> {
   const totalAmount = validateIntegerAmount(params.totalAmount, "total_amount");
   const durationLedgers = validatePositiveLedgerCount(params.durationLedgers, "duration_ledgers");
+  if (durationLedgers < BigInt(MIN_STREAM_DURATION_LEDGERS)) {
+    throw new Error(
+      `duration_ledgers must be at least ${MIN_STREAM_DURATION_LEDGERS} ledgers (contract minimum)`,
+    );
+  }
   const contractId = options?.contractId || config.streamContractId;
   if (!contractId) throw new Error("Stream contract ID is not configured");
 
