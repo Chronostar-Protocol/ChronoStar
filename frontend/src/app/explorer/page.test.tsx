@@ -21,6 +21,7 @@ describe("Explorer request lifecycle", () => {
     cleanup();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    window.history.replaceState({}, '', '/explorer');
   });
 
   it("leaves loading after a stalled request times out and can retry successfully", async () => {
@@ -63,5 +64,53 @@ describe("Explorer request lifecycle", () => {
 
     expect(signal?.aborted).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("pages older and newer with the cursor persisted in the URL", async () => {
+    const page = (start: number, count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        type: "vault",
+        id: start + i,
+        targetLedger: 1000 + start + i,
+        remainingLedgers: 100 + start + i,
+      }));
+    fetchMock.mockImplementation(async (url: string) => ({
+      ok: true,
+      json: async () => (String(url).includes("cursor=20") ? page(21, 1) : page(1, 20)),
+    }) as unknown as Response);
+
+    render(<ExplorerPage />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.getByText("#1")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Previous" }) as HTMLButtonElement).disabled).toBe(true);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByText("#21")).toBeTruthy();
+    expect(window.location.search).toContain("cursor=20");
+    expect(screen.getByText("End of results")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("cursor=20"))).toBe(true);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByText("#1")).toBeTruthy();
+    expect(window.location.search).not.toContain("cursor=");
+  });
+
+  it("restores the cursor from the URL on load and shows the exhausted state", async () => {
+    window.history.replaceState({}, '', '/explorer?cursor=40');
+    fetchMock.mockResolvedValue({ ok: true, json: async () => [] } as unknown as Response);
+
+    render(<ExplorerPage />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("cursor=40"))).toBe(true);
+    expect(screen.getByText(/reached the end/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Previous" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

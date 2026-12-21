@@ -118,7 +118,12 @@ export const api = {
       `/api/dca/${address}/${dcaId}/history?start=${start}&limit=${limit}`,
       options,
     ),
-  getEvents: (limit?: number, options?: ApiRequestOptions) =>
-    fetchJSON<ScheduleEvent[]>(`/api/events${limit ? `?limit=${limit}` : ""}`, options),
+  getEvents: (limit?: number, options?: ApiRequestOptions, cursor?: number) => {
+    const params = new URLSearchParams();
+    if (limit) params.set("limit", String(limit));
+    if (cursor) params.set("cursor", String(cursor));
+    const query = params.toString();
+    return fetchJSON<ScheduleEvent[]>(`/api/events${query ? `?${query}` : ""}`, options);
+  },
   getStats: (options?: ApiRequestOptions) => fetchJSON<Stats>("/api/stats", options),
 };

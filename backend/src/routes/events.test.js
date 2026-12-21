@@ -148,6 +148,48 @@ describe("GET /api/events", () => {
     assert.strictEqual(res.body.length, 100);
   });
 
+  it("pages with cursor offset across multiple pages", async () => {
+    const client = { readContract: mock.fn(), scvU64: (v) => v };
+    client.readContract.mock.mockImplementation(async (id, method, args) => {
+      if (method === "vault_count") return 5;
+      if (method === "stream_count") return 0;
+      if (method === "dca_count") return 0;
+      if (method === "current_ledger") return 100;
+      if (method === "get_vault") return { status: 0, release_ledger: 100 + args[0] };
+      return null;
+    });
+    const clients = {
+      vault: { client, contractId: "C..." },
+      stream: { client, contractId: "C..." },
+      dca: { client, contractId: "C..." },
+    };
+    const app = express();
+    app.use("/api/events", createEventsRouter(clients));
+
+    const first = await request(app).get("/api/events?limit=2");
+    assert.deepStrictEqual(first.body.map((e) => e.id), [1, 2]);
+    const second = await request(app).get("/api/events?limit=2&cursor=2");
+    assert.deepStrictEqual(second.body.map((e) => e.id), [3, 4]);
+    const last = await request(app).get("/api/events?limit=2&cursor=4");
+    assert.deepStrictEqual(last.body.map((e) => e.id), [5]);
+    const exhausted = await request(app).get("/api/events?limit=2&cursor=5");
+    assert.deepStrictEqual(exhausted.body, []);
+  });
+
+  it("rejects invalid cursor with 400", async () => {
+    const clients = {
+      vault: { client: {}, contractId: "C..." },
+      stream: { client: {}, contractId: "C..." },
+      dca: { client: {}, contractId: "C..." },
+    };
+    const app = express();
+    app.use("/api/events", createEventsRouter(clients));
+
+    const res = await request(app).get("/api/events?cursor=-1");
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual(res.body.code, "INVALID_CURSOR");
+  });
+
   it("logs with the correlation ID threaded from the request", async () => {
     const client = {
       readContract: mock.fn(async () => 0),
