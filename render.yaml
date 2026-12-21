@@ -20,15 +20,20 @@ services:
         value: Test SDF Network ; September 2015
       - key: PORT
         value: "3001"
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: MAX_SSE_CONNECTIONS
+        value: "100"
+      - key: MAX_SSE_PER_IP
+        value: "10"
 
-  - type: web
+  - type: worker
     name: chronostar-keeper
     env: node
     region: oregon
     plan: free
     buildCommand: cd keeper && npm install
     startCommand: cd keeper && npm start
-    healthCheckPath: /healthz
     envVars:
       - key: KEEPER_SECRET
         sync: false
@@ -38,12 +43,16 @@ services:
         sync: false
       - key: DCA_CONTRACT_ID
         sync: false
+      - key: COORDINATOR_CONTRACT_ID
+        sync: false
       - key: STELLAR_RPC_URL
         value: https://soroban-testnet.stellar.org
       - key: STELLAR_NETWORK_PASSPHRASE
         value: Test SDF Network ; September 2015
       - key: POLL_INTERVAL_MS
         value: "30000"
+      - key: MAX_LEDGER_STALL_MS
+        value: "120000"
       - key: PORT
         value: "3002"
       - key: LOG_LEVEL
@@ -52,3 +61,13 @@ services:
         value: "5"
       - key: RETRY_BASE_DELAY_MS
         value: "1000"
+      - key: COORDINATOR_LOCK_TTL_LEDGERS
+        value: "20"
+      - key: MAX_FEE_STROOPS
+        value: "1000000"
+      - key: DAILY_FEE_BUDGET_STROOPS
+        value: "50000000"
+      - key: JOURNAL_MAX_ENTRIES
+        value: "500"
+      - key: MAINTENANCE_WINDOW_UTC
+        sync: false
