@@ -8,24 +8,57 @@ export function getTransactionExplorerUrl(hash: string): string {
   return `${base}/tx/${encodeURIComponent(hash)}`;
 }
 
-export function getNetworkPassphrase(): string {
-  if (typeof process !== "undefined" && process.env) {
-    if (process.env.NEXT_PUBLIC_NETWORK_PASSPHRASE) {
-      return process.env.NEXT_PUBLIC_NETWORK_PASSPHRASE;
-    }
-    if (process.env.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE) {
-      return process.env.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE;
-    }
-    const env = (
-      process.env.NEXT_PUBLIC_ENVIRONMENT ||
-      process.env.NODE_ENV ||
-      "testnet"
-    ).toLowerCase();
-    if (env === "mainnet" || env === "production") {
-      return DEFAULT_MAINNET_PASSPHRASE;
-    }
+/** Environment variables accepted by {@link resolveNetworkPassphrase}. */
+export interface NetworkPassphraseEnv {
+  /** Legacy alias, kept for existing deployments. Takes precedence (see below). */
+  NEXT_PUBLIC_NETWORK_PASSPHRASE?: string;
+  /** Canonical variable documented in `.env.example` / `DEPLOY.md`. */
+  NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE?: string;
+  NEXT_PUBLIC_ENVIRONMENT?: string;
+  NODE_ENV?: string;
+}
+
+/**
+ * The single source of truth for the frontend network passphrase (#667).
+ * Signing (`contracts.ts`) and display / wallet-mismatch checks
+ * (`network.ts` -> `store.tsx`) must all resolve through this helper so they
+ * can never disagree.
+ *
+ * Precedence (unchanged from the previous signing path in this file, so no
+ * deployment silently switches networks):
+ *   1. `NEXT_PUBLIC_NETWORK_PASSPHRASE` (legacy alias)
+ *   2. `NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE` (canonical)
+ *   3. Environment default: public passphrase when
+ *      `NEXT_PUBLIC_ENVIRONMENT` (falling back to `NODE_ENV`) is `mainnet`
+ *      or `production`, otherwise the testnet passphrase.
+ *
+ * Blank / whitespace-only values are treated as unset. Set only one of the
+ * two passphrase variables; if both are set, the legacy alias wins.
+ */
+export function resolveNetworkPassphrase(env: NetworkPassphraseEnv = {}): string {
+  const legacy = env.NEXT_PUBLIC_NETWORK_PASSPHRASE?.trim();
+  if (legacy) {
+    return legacy;
+  }
+  const configured = env.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE?.trim();
+  if (configured) {
+    return configured;
+  }
+  const environment = (
+    env.NEXT_PUBLIC_ENVIRONMENT?.trim() ||
+    env.NODE_ENV?.trim() ||
+    "testnet"
+  ).toLowerCase();
+  if (environment === "mainnet" || environment === "production") {
+    return DEFAULT_MAINNET_PASSPHRASE;
   }
   return DEFAULT_TESTNET_PASSPHRASE;
+}
+
+export function getNetworkPassphrase(): string {
+  return resolveNetworkPassphrase(
+    typeof process !== "undefined" && process.env ? process.env : {},
+  );
 }
 
 export const config = {

@@ -1,3 +1,5 @@
+import { getNetworkPassphrase } from "./config";
+
 export const DEFAULT_SECONDS_PER_LEDGER = 5;
 
 export const SECONDS_PER_LEDGER =
@@ -5,9 +7,12 @@ export const SECONDS_PER_LEDGER =
     ? Number(process.env.NEXT_PUBLIC_SECONDS_PER_LEDGER) || DEFAULT_SECONDS_PER_LEDGER
     : DEFAULT_SECONDS_PER_LEDGER;
 
-export const NETWORK_PASSPHRASE =
-  (typeof process !== "undefined" && process.env?.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE) ||
-  "Test SDF Network ; September 2015";
+/**
+ * Resolved by the same helper the signing path uses (`config.ts`), so the
+ * passphrase shown to the user / checked against Freighter in `store.tsx`
+ * always matches the passphrase transactions are signed with (#667).
+ */
+export const NETWORK_PASSPHRASE = getNetworkPassphrase();
 
 export const STELLAR_RPC_URL =
   (typeof process !== "undefined" && process.env?.NEXT_PUBLIC_STELLAR_RPC_URL) ||

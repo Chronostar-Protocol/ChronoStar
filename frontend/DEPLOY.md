@@ -48,7 +48,7 @@ Copy `frontend/.env.local.example` to `.env.local` locally, or set the same vari
 | `NEXT_PUBLIC_DCA_CONTRACT_ID` | DCAPolicy contract ID from `contract/DEPLOY.md` | `C...` |
 | `NEXT_PUBLIC_USDC_CONTRACT_ID` | USDC token contract ID on Stellar | `C...` |
 | `NEXT_PUBLIC_STELLAR_RPC_URL` | Soroban RPC endpoint | `https://soroban-testnet.stellar.org` |
-| `NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE` | Network passphrase matching the RPC network | `Test SDF Network ; September 2015` |
+| `NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE` | Canonical network passphrase matching the RPC network (legacy alias `NEXT_PUBLIC_NETWORK_PASSPHRASE` still accepted and wins if both are set — set only one; if neither is set it defaults from `NEXT_PUBLIC_ENVIRONMENT`: mainnet/production → public, otherwise testnet) | `Test SDF Network ; September 2015` |
 | `NEXT_PUBLIC_STELLAR_EXPLORER` | Block explorer base URL for transaction links | `https://stellar.expert/explorer/testnet` |
 
 > Keep contract IDs in sync with the network the RPC URL points to (testnet vs. mainnet). Mixing them is the most common cause of "contract not found" errors.
@@ -115,7 +115,7 @@ CI (`.github/workflows/deploy-frontend.yml`) runs `lint` + `build` on every push
 ### Wallet (Freighter) issues
 
 - **"Freighter is not installed"**: install the [Freighter](https://freighter.app/) browser extension, and only connect from a browser context (not server-side SSR).
-- **Network mismatch**: Freighter must be on the same network as `NEXT_PUBLIC_STELLAR_RPC_URL` and `NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE`. Switch the wallet to Testnet and keep the testnet values in your env vars.
+- **Network mismatch**: Freighter must be on the same network as `NEXT_PUBLIC_STELLAR_RPC_URL` and the resolved network passphrase (`NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE`, or the legacy `NEXT_PUBLIC_NETWORK_PASSPHRASE` alias if set). Switch the wallet to Testnet and keep the testnet values in your env vars.
 - **Wallet connects but data is empty**: the wallet address must be passed to the backend calls (`GET /api/schedules/:address`, etc.). Contract IDs must match the network the wallet is on.
 - **Tracking a connected account**: `WalletProvider` in `src/lib/store.tsx` auto-detects an existing Freighter session on mount; hard-refresh the page after switching networks in Freighter.
 
