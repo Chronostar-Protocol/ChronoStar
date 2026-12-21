@@ -26,36 +26,67 @@ function ErrorState({ message, onRetry }: { message: string; onRetry: () => void
   );
 }
 
+const PAGE_SIZE = 20;
+
+function cursorFromUrl(): number {
+  const raw = new URLSearchParams(window.location.search).get('cursor');
+  const parsed = raw === null ? 0 : Number(raw);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : 0;
+}
+
 export default function ExplorerPage() {
   const [events, setEvents] = useState<ScheduleEvent[]>([]);
+  const [cursor, setCursor] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const activeRequest = useRef<AbortController | null>(null);
 
-  const fetchEvents = useCallback(() => {
+  const fetchEvents = useCallback((pageCursor: number) => {
     activeRequest.current?.abort();
     const controller = new AbortController();
     activeRequest.current = controller;
     setLoading(true);
     setError(null);
-    api.getEvents(100, { signal: controller.signal })
+    api.getEvents(PAGE_SIZE, { signal: controller.signal }, pageCursor)
       .then((items) => { if (!controller.signal.aborted) setEvents(items); })
       .catch((err) => { if (!controller.signal.aborted) setError(getApiErrorMessage(err)); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
   }, []);
 
   useEffect(() => {
-    fetchEvents();
-    return () => activeRequest.current?.abort();
+    const initial = cursorFromUrl();
+    setCursor(initial);
+    fetchEvents(initial);
+    const onPopState = () => {
+      const next = cursorFromUrl();
+      setCursor(next);
+      fetchEvents(next);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      activeRequest.current?.abort();
+    };
   }, [fetchEvents]);
 
-  if (loading) {
+  const goToPage = useCallback((nextCursor: number) => {
+    const url = new URL(window.location.href);
+    if (nextCursor > 0) url.searchParams.set('cursor', String(nextCursor));
+    else url.searchParams.delete('cursor');
+    window.history.pushState({ cursor: nextCursor }, '', url);
+    setCursor(nextCursor);
+    fetchEvents(nextCursor);
+  }, [fetchEvents]);
+
+  if (loading && events.length === 0) {
     return <ExplorerSkeleton />;
   }
 
   if (error) {
-    return <ErrorState message={error} onRetry={fetchEvents} />;
+    return <ErrorState message={error} onRetry={() => fetchEvents(cursor)} />;
   }
+
+  const exhausted = events.length < PAGE_SIZE;
 
   return (
     <div>
@@ -63,7 +94,9 @@ export default function ExplorerPage() {
       <p className="text-sm text-text-muted mb-6">Upcoming schedule events across all contracts.</p>
 
       {events.length === 0 ? (
-        <p className="text-text-muted text-center py-12">No upcoming events.</p>
+        <p className="text-text-muted text-center py-12">
+          {cursor > 0 ? "No more events — you've reached the end." : 'No upcoming events.'}
+        </p>
       ) : (
         <div className="space-y-2">
           {events.map((ev, i) => (
@@ -89,6 +122,26 @@ export default function ExplorerPage() {
           ))}
         </div>
       )}
+
+      <nav aria-label="Explorer pagination" className="flex items-center justify-between mt-6">
+        <button
+          onClick={() => goToPage(Math.max(0, cursor - PAGE_SIZE))}
+          disabled={cursor === 0 || loading}
+          className="px-4 py-2 rounded-lg border border-border bg-bg-card text-sm font-medium text-text-primary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-bg-elevated transition-colors"
+        >
+          Previous
+        </button>
+        <span className="text-xs text-text-muted">
+          {exhausted && cursor > 0 ? 'End of results' : `Showing from ${cursor + (events.length ? 1 : 0)}`}
+        </span>
+        <button
+          onClick={() => goToPage(cursor + PAGE_SIZE)}
+          disabled={exhausted || loading}
+          className="px-4 py-2 rounded-lg border border-border bg-bg-card text-sm font-medium text-text-primary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-bg-elevated transition-colors"
+        >
+          Next
+        </button>
+      </nav>
     </div>
   );
 }

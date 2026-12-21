@@ -22,6 +22,18 @@ export function createEventsRouter(clients, logger, store) {
       limit = Math.min(parsed, 100);
     }
 
+    let cursor = 0;
+    if (req.query.cursor !== undefined) {
+      const parsed = Number(req.query.cursor);
+      if (!Number.isInteger(parsed) || parsed < 0) {
+        return res.status(400).json({
+          error: "Invalid cursor parameter. Must be a non-negative integer offset.",
+          code: "INVALID_CURSOR",
+        });
+      }
+      cursor = parsed;
+    }
+
     try {
       const events = [];
 
@@ -58,7 +70,7 @@ export function createEventsRouter(clients, logger, store) {
 
       events.sort((a, b) => a.remainingLedgers - b.remainingLedgers);
       if (store) await store.append(events);
-      res.json(events.slice(0, limit));
+      res.json(events.slice(cursor, cursor + limit));
     } catch (err) {
       next(err);
     }
