@@ -10,6 +10,7 @@
  *  4. Native XLM (via its Stellar Asset Contract) is used as the token.
  *  5. Approve each contract to spend native XLM on behalf of the source.
  *  6. Create: 1 vault, 2 streams (owner + recipient lookups), 1 DCA policy.
+ *  7. Optionally register a keeper with the KeeperCoordinator (#709).
  *
  * Environment variables (all optional):
  *   STELLAR_RPC_URL             RPC endpoint (default http://localhost:8000/soroban/rpc)
@@ -21,8 +22,20 @@
  *   STREAM_CONTRACT_ID          Reuse an existing deployed stream contract
  *   DCA_CONTRACT_ID             Reuse an existing deployed dca contract
  *   STELLAR_CLI                 Path to the stellar CLI binary (default `stellar`)
+ *   COORDINATOR_CONTRACT_ID     Reuse an existing deployed keeper coordinator
+ *   SEED_KEEPER                 CLI identity registered with the coordinator (default chrono-keeper)
+ *   SEED_SKIP_COORDINATOR=1     Skip the coordinator step (same as --skip-coordinator)
  *
- * On success prints a JSON summary to stdout (logs go to stderr).
+ * Coordinator step (#709): unless skipped, the script uses COORDINATOR_CONTRACT_ID
+ * or deploys keeper_coordinator from its WASM. If neither is available the step
+ * is reported as skipped, not failed. Registration is idempotent: the keeper is
+ * only registered when `is_registered` returns false, so re-running the script
+ * never registers it twice.
+ *
+ * Prints a JSON summary to stdout (logs go to stderr). The `counts` in it are
+ * derived from what this run actually did (#710): for each record type,
+ * `created`, `skipped` and `failed`, plus `errors` for every failure. A failed
+ * record does not stop the remaining ones; the script exits 1 if any failed.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -31,7 +44,7 @@ import path from 'node:path';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-const config = {
+export const defaultConfig = {
   rpcUrl: process.env.STELLAR_RPC_URL || 'http://localhost:8000/soroban/rpc',
   networkPassphrase:
     process.env.STELLAR_NETWORK_PASSPHRASE || 'Standalone Network ; February 2017',
@@ -42,15 +55,62 @@ const config = {
   vaultContractId: process.env.VAULT_CONTRACT_ID || '',
   streamContractId: process.env.STREAM_CONTRACT_ID || '',
   dcaContractId: process.env.DCA_CONTRACT_ID || '',
+  coordinatorContractId: process.env.COORDINATOR_CONTRACT_ID || '',
+  keeper: process.env.SEED_KEEPER || 'chrono-keeper',
+  skipCoordinator:
+    process.argv.includes('--skip-coordinator') ||
+    ['1', 'true', 'yes'].includes(String(process.env.SEED_SKIP_COORDINATOR || '').toLowerCase()),
 };
+
+// The helpers below read the active configuration and CLI runner from here,
+// so tests can run `seed()` against a fake `stellar` CLI.
+let config = defaultConfig;
+let runCli = spawnCli;
 
 const WASM_NAMES = {
   vault: 'schedule_vault',
   stream: 'recurring_stream',
   dca: 'dca_policy',
+  coordinator: 'keeper_coordinator',
 };
 
-async function main() {
+const RECORD_KINDS = ['vaults', 'streams', 'dcas', 'coordinatorRegistrations'];
+
+/** Per-run tally of what was actually created, skipped and failed (#710). */
+export function createTally() {
+  const counts = Object.fromEntries(RECORD_KINDS.map((k) => [k, { created: 0, skipped: 0, failed: 0 }]));
+  return { counts, errors: [], skippedReasons: [] };
+}
+
+/**
+ * Runs one record step and records its outcome. A step returns 'skipped' (or
+ * { skipped: reason }) when it intentionally did nothing; a throw counts as a
+ * failure and the run carries on with the next record.
+ */
+function attempt(tally, kind, label, step) {
+  try {
+    const outcome = step();
+    if (outcome === 'skipped' || outcome?.skipped) {
+      tally.counts[kind].skipped += 1;
+      if (outcome?.skipped) tally.skippedReasons.push({ kind, label, reason: outcome.skipped });
+    } else {
+      tally.counts[kind].created += 1;
+    }
+  } catch (err) {
+    tally.counts[kind].failed += 1;
+    tally.errors.push({ kind, label, error: err.message });
+    log(`${label} failed: ${err.message}`);
+  }
+}
+
+/**
+ * Seeds the network and returns the summary. `options.config` and
+ * `options.runCli` let tests swap in a configuration and a fake CLI.
+ */
+export async function seed({ config: cfg = defaultConfig, runCli: cli = spawnCli } = {}) {
+  config = cfg;
+  runCli = cli;
+  const tally = createTally();
   log(`Seeding ChronoStar sandbox at ${config.rpcUrl}`);
 
   ensureIdentity(config.source);
@@ -77,30 +137,55 @@ async function main() {
   approveSpender(config.source, streamContractId, tokenId, expirationLedger);
   approveSpender(config.source, dcaContractId, tokenId, expirationLedger);
 
-  createVault(vaultContractId, config.source, recipientA, tokenId, releaseLedger);
-  createStream(streamContractId, config.source, recipientA, tokenId, 1);
-  createStream(streamContractId, config.source, recipientB, tokenId, 2);
-  createDca(dcaContractId, config.source, recipientA, tokenId);
+  attempt(tally, 'vaults', 'vault', () => createVault(vaultContractId, config.source, recipientA, tokenId, releaseLedger));
+  attempt(tally, 'streams', 'stream 1', () => createStream(streamContractId, config.source, recipientA, tokenId, 1));
+  attempt(tally, 'streams', 'stream 2', () => createStream(streamContractId, config.source, recipientB, tokenId, 2));
+  attempt(tally, 'dcas', 'dca policy', () => createDca(dcaContractId, config.source, recipientA, tokenId));
 
-  const summary = {
+  let coordinatorContractId = config.coordinatorContractId || null;
+  let keeper = null;
+  attempt(tally, 'coordinatorRegistrations', 'coordinator registration', () => {
+    if (config.skipCoordinator) return { skipped: 'skipped by --skip-coordinator / SEED_SKIP_COORDINATOR' };
+    if (!coordinatorContractId) {
+      if (!findWasm(WASM_NAMES.coordinator)) {
+        return { skipped: 'keeper coordinator not deployed (no COORDINATOR_CONTRACT_ID and no keeper_coordinator.wasm)' };
+      }
+      coordinatorContractId = deployContract('coordinator');
+    }
+    ensureIdentity(config.keeper);
+    fundAccount(config.keeper);
+    keeper = identityAddress(config.keeper);
+    if (isKeeperRegistered(coordinatorContractId, keeper)) {
+      log(`Keeper ${keeper} is already registered; not registering again.`);
+      return { skipped: 'keeper already registered' };
+    }
+    registerKeeper(coordinatorContractId, keeper);
+    return 'created';
+  });
+
+  const failed = RECORD_KINDS.reduce((sum, k) => sum + tally.counts[k].failed, 0);
+  return {
+    ok: failed === 0,
     rpcUrl: config.rpcUrl,
     networkPassphrase: config.networkPassphrase,
     vaultContractId,
     streamContractId,
     dcaContractId,
+    coordinatorContractId,
     tokenContractId: tokenId,
     owner,
     recipientA,
     recipientB,
-    counts: { vaults: 1, streams: 2, dcas: 1 },
+    keeper,
+    counts: tally.counts,
+    skipped: tally.skippedReasons,
+    errors: tally.errors,
   };
-
-  console.log(JSON.stringify(summary, null, 2));
 }
 
 // ---------- CLI helpers ----------
 
-function runCli(args, options = {}) {
+function spawnCli(args, options = {}) {
   const result = spawnSync(config.cli, args, {
     encoding: 'utf8',
     env: { ...process.env },
@@ -154,10 +239,11 @@ function nativeAssetId() {
 }
 
 function findWasm(name) {
+  const root = config.repoRoot || repoRoot;
   const candidates = [
-    path.join(repoRoot, 'contract', 'target', 'wasm32-unknown-unknown', 'release', `${name}.wasm`),
-    path.join(repoRoot, 'contract', 'target', 'wasm32v1-none', 'release', `${name}.wasm`),
-    path.join(repoRoot, 'contract', 'target', 'wasm64-unknown-unknown', 'release', `${name}.wasm`),
+    path.join(root, 'contract', 'target', 'wasm32-unknown-unknown', 'release', `${name}.wasm`),
+    path.join(root, 'contract', 'target', 'wasm32v1-none', 'release', `${name}.wasm`),
+    path.join(root, 'contract', 'target', 'wasm64-unknown-unknown', 'release', `${name}.wasm`),
   ];
   return candidates.find((candidate) => existsSync(candidate)) || null;
 }
@@ -266,11 +352,47 @@ function createDca(contractId, owner, swapReceiver, tokenId) {
   if (!result.ok) throw new Error(`create_dca failed: ${result.output}`);
 }
 
+function isKeeperRegistered(coordinatorId, keeper) {
+  const result = runCli([
+    'contract', 'invoke',
+    '--id', coordinatorId,
+    '--source', config.keeper,
+    ...baseCliArgs(),
+    '--',
+    'is_registered',
+    '--keeper', keeper,
+  ]);
+  if (!result.ok) throw new Error(`is_registered failed: ${result.output}`);
+  const last = result.stdout.split('\n').map((l) => l.trim()).filter(Boolean).pop();
+  return last === 'true';
+}
+
+function registerKeeper(coordinatorId, keeper) {
+  log(`Registering keeper ${keeper} with the coordinator...`);
+  const result = runCli([
+    'contract', 'invoke',
+    '--id', coordinatorId,
+    '--source', config.keeper,
+    ...baseCliArgs(),
+    '--',
+    'register',
+    '--keeper', keeper,
+  ]);
+  if (!result.ok) throw new Error(`register failed: ${result.output}`);
+}
+
 function log(message) {
   process.stderr.write(`[seed] ${message}\n`);
 }
 
-main().catch((err) => {
-  log(err.stack || err.message);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  seed()
+    .then((summary) => {
+      console.log(JSON.stringify(summary, null, 2));
+      if (!summary.ok) process.exit(1);
+    })
+    .catch((err) => {
+      log(err.stack || err.message);
+      process.exit(1);
+    });
+}
