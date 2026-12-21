@@ -99,9 +99,14 @@ paths:
             Optional correlation identifier (e.g. a keeper poll-cycle ID).
             When supplied, it is used as the server-side request ID, logged
             by the backend, and echoed back in the response header.
+            Allowed characters: printable ASCII (0x21–0x7E); no spaces,
+            tabs, or control characters. Maximum length: 128 characters.
+            Values that exceed the limit or contain disallowed characters
+            are silently replaced with a server-generated UUID.
           schema:
             type: string
-            format: uuid
+            maxLength: 128
+            pattern: '^[\x21-\x7E]{1,128}$'
           example: 9f1c2f7a-3c2e-4b1a-9d0e-5f6a7b8c9d0e
         - name: limit
           in: query
