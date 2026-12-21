@@ -5,10 +5,12 @@ on:
     branches: [master]
     paths:
       - 'contract/**'
+      - 'scripts/generate-contract-specs.sh'
       - '.github/workflows/test-contracts.yml'
   pull_request:
     paths:
       - 'contract/**'
+      - 'scripts/generate-contract-specs.sh'
       - '.github/workflows/test-contracts.yml'
 
 jobs:
@@ -23,6 +25,14 @@ jobs:
           target: wasm32-unknown-unknown
       - run: cargo fmt --check
         working-directory: contract
+      - name: Spec generation lists contracts with python3 (#705)
+        # Same cargo metadata + python3 invocation generate-contract-specs.sh
+        # uses, run without building. Fails if python3 is missing or no
+        # contracts are found.
+        run: |
+          contracts="$(bash scripts/generate-contract-specs.sh --list)"
+          echo "$contracts"
+          test -n "$contracts"
       - run: cargo clippy --all-targets -- -D warnings
         working-directory: contract
 
