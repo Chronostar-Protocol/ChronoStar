@@ -16,6 +16,7 @@ export const ErrorCode = {
   UPSTREAM_INVALID_RESPONSE: "UPSTREAM_INVALID_RESPONSE",
   UPSTREAM_SIMULATION_FAILED: "UPSTREAM_SIMULATION_FAILED",
   INTERNAL_ERROR: "INTERNAL_ERROR",
+  UPSTREAM_ERROR: "UPSTREAM_ERROR",
 };
 
 const upstreamResponses = {
@@ -84,6 +85,10 @@ export function createErrorHandler(log) {
       const code = status === 404 ? ErrorCode.NOT_FOUND : ErrorCode.BAD_REQUEST;
       const message = status === 404 ? "Route not found." : "Bad request.";
       return sendError(res, status, code, message);
+    }
+    if (status === 502) {
+      log.error({ err: err?.message }, 'upstream request failed');
+      return sendError(res, 502, ErrorCode.UPSTREAM_ERROR, 'upstream simulation failed');
     }
     log.error({ err: err?.message });
     return sendError(res, 500, ErrorCode.INTERNAL_ERROR, "internal server error");

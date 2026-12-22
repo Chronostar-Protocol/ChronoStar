@@ -1,4 +1,6 @@
 import { Router } from "express";
+import { readDeploymentMetadata, setDeploymentMetadata } from "./deployment-metadata.js";
+import { readPagination } from "./read-pagination.js";
 import { eventsLimiter } from "../middleware.js";
 
 export function createEventsRouter(clients, logger, store) {
@@ -10,17 +12,8 @@ export function createEventsRouter(clients, logger, store) {
       logger.info({ correlationId });
     }
 
-    let limit = 50;
-    if (req.query.limit !== undefined) {
-      const parsed = Number(req.query.limit);
-      if (!Number.isInteger(parsed) || parsed <= 0) {
-        return res.status(400).json({
-          error: "Invalid limit parameter. Must be a positive integer between 1 and 100.",
-          code: "INVALID_LIMIT",
-        });
-      }
-      limit = Math.min(parsed, 100);
-    }
+    const pagination = readPagination(req.query, res);
+    if (!pagination) return;
 
     try {
       const events = [];
@@ -58,7 +51,8 @@ export function createEventsRouter(clients, logger, store) {
 
       events.sort((a, b) => a.remainingLedgers - b.remainingLedgers);
       if (store) await store.append(events);
-      res.json(events.slice(0, limit));
+      setDeploymentMetadata(res, await readDeploymentMetadata(clients));
+      res.json(events.slice(0, pagination.limit));
     } catch (err) {
       next(err);
     }

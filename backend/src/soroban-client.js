@@ -83,6 +83,11 @@ export class SorobanClient {
     return promise;
   }
 
+  async getObservedLedger() {
+    const ledger = await this.server.getLatestLedger();
+    return ledger.sequence;
+  }
+
   scvU64(val) {
     return xdr.ScVal.scvU64(BigInt(val));
   }

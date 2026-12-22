@@ -9,11 +9,11 @@ Welcome to the **ChronoStar Protocol** contributor curriculum! This guide is des
 
 ## 1. Setup Verification Checklist
 
-Before picking an issue, verify that your local development environment has the required toolchains:
+Before picking an issue, install the tools listed in [CONTRIBUTING.md](https://github.com/Chronostar-Protocol/ChronoStar/blob/master/CONTRIBUTING.md) and confirm versions against the [Version Compatibility Matrix](../version-compatibility/). Then verify the local environment:
 
-- [ ] **Node.js**: `node -v` (v20+ required)
-- [ ] **Rust & Cargo**: `rustc --version` (1.78+ required with `wasm32-unknown-unknown` target)
-- [ ] **Soroban CLI**: `soroban --version`
+- [ ] **Node.js**: `node -v`
+- [ ] **Rust & Cargo**: `rustc --version` with the `wasm32-unknown-unknown` target
+- [ ] **Soroban CLI**: `soroban --version` or `stellar --version`
 - [ ] **Docker Engine**: `docker --version` (required for local devnet testing)
 - [ ] **Git & GitHub CLI**: `gh auth status` (authenticated to GitHub)
 

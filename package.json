@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "license": "Apache-2.0",
+  "license": "MIT",
   "engines": {
     "node": ">=22.0.0"
   },
@@ -15,6 +15,7 @@
   ],
   "scripts": {
     "check:engines": "node scripts/check-engines.js",
+    "check:project-metadata": "node scripts/check-project-metadata.js",
     "audit:licenses": "node scripts/generate-license-inventory.js",
     "check:wasm-budget": "node scripts/check-wasm-budget.js",
     "lint:workflows": "node scripts/lint-workflows.js",

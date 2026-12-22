@@ -2,6 +2,11 @@ import { describe, it } from "node:test";
 import assert from "node:assert";
 import request from "supertest";
 import pino from "pino";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { once } from "node:events";
+import { fileURLToPath } from "node:url";
+import { StrKey } from "@stellar/stellar-sdk";
 import { createApp } from "./app.js";
 import { createEventStore } from "./store.js";
 
@@ -75,10 +80,15 @@ describe("error bodies", () => {
   it("keeps client errors from middleware as 4xx with a code", async () => {
     const res = await request(appWith())
       .post("/api/streams")
+      .set("X-Correlation-ID", "test-request-1")
+      .set("Origin", "https://docs.example")
       .set("Content-Type", "application/json")
       .send('{"broken":');
     assert.strictEqual(res.status, 400);
     assert.deepStrictEqual(res.body, { error: "Bad request.", code: "BAD_REQUEST" });
+    assert.strictEqual(res.headers["x-correlation-id"], "test-request-1");
+    assert.strictEqual(res.headers["access-control-allow-origin"], "*");
+    assert.ok(res.headers["ratelimit-limit"]);
   });
 
   it("adds a code to an invalid address response", async () => {
@@ -119,5 +129,72 @@ describe("GET /healthz", () => {
     const res = await request(appWith(undefined, { configProblems: problems })).get("/healthz");
     assert.strictEqual(res.status, 503);
     assert.deepStrictEqual(res.body, { status: "error", code: "INVALID_CONFIG", problems });
+  });
+});
+
+describe("backend entry point readiness", () => {
+  async function startBackend(t, vaultId) {
+    const reservation = createServer();
+    reservation.listen(0, "127.0.0.1");
+    await once(reservation, "listening");
+    const { port } = reservation.address();
+    await new Promise((resolve, reject) => reservation.close((error) => error ? reject(error) : resolve()));
+
+    const backend = spawn(process.execPath, [fileURLToPath(new URL("./index.js", import.meta.url))], {
+      cwd: fileURLToPath(new URL("..", import.meta.url)),
+      env: {
+        PATH: process.env.PATH,
+        SystemRoot: process.env.SystemRoot,
+        NODE_ENV: "production",
+        PORT: String(port),
+        VAULT_CONTRACT_ID: vaultId,
+        STELLAR_RPC_URL: "http://127.0.0.1:1",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    t.after(async () => {
+      if (backend.exitCode === null && backend.signalCode === null) {
+        const exited = once(backend, "exit");
+        backend.kill();
+        await exited;
+      }
+    });
+
+    await new Promise((resolve, reject) => {
+      let output = "";
+      backend.stdout.on("data", (data) => {
+        output += String(data);
+        if (output.includes("backend listening")) resolve();
+      });
+      backend.once("error", reject);
+      backend.once("exit", (code) => reject(new Error(`backend exited before listening: ${code}`)));
+    });
+    return `http://127.0.0.1:${port}`;
+  }
+
+  it("serves health and a real OpenAPI response without reaching external RPC", { timeout: 8000 }, async (t) => {
+    const base = await startBackend(t, StrKey.encodeContract(new Uint8Array(32).fill(3)));
+    const healthy = await fetch(`${base}/healthz`);
+    assert.strictEqual(healthy.status, 200);
+    assert.strictEqual(healthy.headers.get("cache-control"), "no-store");
+    assert.deepStrictEqual(await healthy.json(), { status: "ok" });
+    const spec = await fetch(`${base}/api/openapi.json`);
+    assert.strictEqual(spec.status, 200);
+    assert.ok((await spec.json()).paths["/healthz"].get.responses["503"]);
+  });
+
+  it("serves sanitized 503 diagnostics and does not run API handlers with invalid config", { timeout: 8000 }, async (t) => {
+    const base = await startBackend(t, "invalid-synthetic-address");
+    const unhealthy = await fetch(`${base}/healthz`);
+    assert.strictEqual(unhealthy.status, 503);
+    assert.strictEqual(unhealthy.headers.get("cache-control"), "no-store");
+    assert.deepStrictEqual(await unhealthy.json(), {
+      status: "error",
+      code: "INVALID_CONFIG",
+      problems: ["VAULT_CONTRACT_ID is not a valid Stellar contract address"],
+    });
+    const api = await fetch(`${base}/api/stats`);
+    assert.strictEqual(api.status, 503);
+    assert.strictEqual((await api.json()).code, "INVALID_CONFIG");
   });
 });
