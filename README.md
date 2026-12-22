@@ -56,11 +56,9 @@ Time-based payment primitives for the Stellar ecosystem: time-locked vaults, rec
 
 ### Prerequisites
 
-- Node.js
-- Rust with the `wasm32-unknown-unknown` target
+- Node.js 22+
+- Rust 1.80.0+ (MSRV) with `wasm32-unknown-unknown` target
 - Soroban CLI (`stellar` or `soroban`)
-
-Supported versions are listed in the [Version Compatibility Matrix](./docs/src/content/docs/getting-started/version-compatibility.md). The authoritative contributor setup list is in [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ### Local Development
 
@@ -112,7 +110,7 @@ A machine-readable OpenAPI 3.0.3 specification lives at [`backend/openapi.yaml`]
 
 | Endpoint                      | Description                                         |
 | ----------------------------- | --------------------------------------------------- |
-| `GET /healthz`                | Configuration readiness: 200 if valid, otherwise 503 |
+| `GET /healthz`                | Liveness probe                                      |
 | `GET /api/openapi.json`       | OpenAPI 3.0.3 specification                         |
 | `GET /api/stream`             | Server-Sent Events stream for live schedule updates |
 | `GET /api/stats`              | Aggregated stats across all contracts               |

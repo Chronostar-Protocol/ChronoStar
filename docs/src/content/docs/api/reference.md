@@ -95,7 +95,7 @@ curl http://localhost:3001/api/stats
 
 ### `GET /healthz`
 
-Configuration readiness probe; never calls Soroban RPC. Returns `200` for valid startup configuration or `503` with `{ status: "error", code: "INVALID_CONFIG", problems: [...] }` in diagnostics-only mode.
+Health check endpoint.
 
 ```bash
 curl http://localhost:3001/healthz

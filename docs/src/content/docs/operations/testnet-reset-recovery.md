@@ -184,12 +184,12 @@ Because on-chain ledger history was wiped, existing off-chain databases and jour
 1. **Old Schedule IDs & Stream IDs**:
    - Deemed **permanently dead**. IDs generated on previous testnets cannot be resumed.
    - Applications must reject or archive records marked prior to the reset epoch timestamp.
-2. **Backend event store**:
-   - The default `file` driver stores cached events at `EVENT_STORE_PATH` (default `data/events.json`). Delete that file after a testnet reset so the backend rebuilds the cache from the new contracts:
-     ```bash
-     rm -f backend/data/events.json
+2. **Backend Event Store / SQLite / PostgreSQL**:
+   - Truncate all event store tables:
+     ```sql
+     TRUNCATE TABLE schedules, streams, dca_orders, processed_events;
      ```
-   - `memory` and `inmemory` stores are cleared by restarting the backend. The `postgres`, `pg`, and `sqlite` identifiers currently use an in-memory fallback and do not create database tables.
+   - Reset the starting ingest ledger cursor to the current latest ledger (`ledger sequence = 1` or latest).
 3. **Keeper Execution Journal & Fee Budget**:
    - Delete stale transaction journal: `rm keeper/.keeper-journal.json`.
    - Delete stale fee budget tracking state: `rm keeper/.keeper-fee-budget.json`.

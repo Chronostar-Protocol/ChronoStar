@@ -1,5 +1,4 @@
 import { Router } from 'express';
-import { pageIds, readPagination, readPositiveId, safeIdValue, setPageHeaders } from './read-pagination.js';
 import { validateStellarAddress, addressRouteLimiter } from '../middleware.js';
 import { ErrorCode, sendError } from '../errors.js';
 
@@ -8,16 +7,13 @@ export function createStreamsRouter(client, contractId) {
 
   router.get('/:address', addressRouteLimiter, validateStellarAddress, async (req, res, next) => {
     try {
-      const pagination = readPagination(req.query, res, { cursor: true });
-      if (!pagination) return;
       const address = req.params.address;
       const [asOwner, asRecipient] = await Promise.all([
         client.readContract(contractId, 'get_streams_by_owner', [client.scvAddress(address)]),
         client.readContract(contractId, 'get_streams_by_recipient', [client.scvAddress(address)]),
       ]);
 
-      const { ids, nextCursor } = pageIds([asOwner, asRecipient], pagination);
-      setPageHeaders(req, res, nextCursor, pagination.limit);
+      const ids = Array.from(new Set([...(asOwner || []), ...(asRecipient || [])]));
       if (ids.length === 0) {
         return res.json([]);
       }
@@ -48,18 +44,14 @@ export function createDCARouter(client, contractId) {
 
   router.get('/:address', addressRouteLimiter, validateStellarAddress, async (req, res, next) => {
     try {
-      const pagination = readPagination(req.query, res, { cursor: true });
-      if (!pagination) return;
       const address = req.params.address;
       const dcaIds = await client.readContract(contractId, 'get_dcas_by_owner', [client.scvAddress(address)]);
-      const { ids, nextCursor } = pageIds([dcaIds], pagination);
-      setPageHeaders(req, res, nextCursor, pagination.limit);
-      if (!ids.length) return res.json([]);
+      if (!dcaIds) return res.json([]);
 
       const dcas = await Promise.all(
-        ids.map(id => client.readContract(contractId, 'get_dca', [client.scvU64(id)])),
+        dcaIds.map(id => client.readContract(contractId, 'get_dca', [client.scvU64(id)])),
       );
-      res.json(dcas.map((d, i) => ({ id: ids[i], ...d })));
+      res.json(dcas.map((d, i) => ({ id: dcaIds[i], ...d })));
     } catch (err) {
       next(err);
     }
@@ -68,29 +60,27 @@ export function createDCARouter(client, contractId) {
   router.get('/:address/:id/history', addressRouteLimiter, validateStellarAddress, async (req, res, next) => {
     try {
       const address = req.params.address;
-      const id = readPositiveId(req.params.id);
-      if (id === null) {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id < 1) {
         return sendError(res, 400, ErrorCode.INVALID_DCA_ID, 'Invalid DCA id. Must be a positive integer.');
       }
 
-      const pagination = readPagination(req.query, res, { start: true, maxLimit: 50 });
-      if (!pagination) return;
       const dcaIds = await client.readContract(contractId, 'get_dcas_by_owner', [client.scvAddress(address)]);
-      if (!dcaIds || !dcaIds.some(ownerId => readPositiveId(String(ownerId)) === id)) {
+      if (!dcaIds || !dcaIds.some(ownerId => Number(ownerId) === id)) {
         return sendError(res, 404, ErrorCode.DCA_NOT_FOUND, 'DCA policy not found.');
       }
 
-      const { start, limit } = pagination;
-      const normalizedId = safeIdValue(id);
+      const start = parsePositiveInt(req.query.start, 1);
+      const limit = Math.min(parsePositiveInt(req.query.limit, 50), 50);
 
       const records = await client.readContract(contractId, 'get_execution_history', [
-        client.scvU64(normalizedId),
+        client.scvU64(id),
         client.scvU32(start),
         client.scvU32(limit),
       ]);
 
       res.json({
-        dcaId: normalizedId,
+        dcaId: id,
         start,
         limit,
         executions: records || [],
@@ -101,4 +91,10 @@ export function createDCARouter(client, contractId) {
   });
 
   return router;
+}
+
+function parsePositiveInt(value, fallback) {
+  const parsed = parseInt(value, 10);
+  if (!Number.isInteger(parsed) || parsed < 1) return fallback;
+  return parsed;
 }

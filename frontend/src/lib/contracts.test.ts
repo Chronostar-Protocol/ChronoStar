@@ -262,6 +262,17 @@ describe("Transaction Builder & Contract Functions", () => {
     ).rejects.toThrow("duration_ledgers must be greater than zero");
   });
 
+  it("rejects createStreamTx below the 60-ledger contract minimum", async () => {
+    await expect(
+      createStreamTx(sender, {
+        recipient,
+        token,
+        totalAmount: "100000",
+        durationLedgers: "59",
+      }),
+    ).rejects.toThrow("duration_ledgers must be at least 60 ledgers (contract minimum)");
+  });
+
   it("builds and signs createDcaTx", async () => {
     const signerMock = vi.fn(async (xdr: string) => xdr);
     const submitter = successfulSubmitter();
