@@ -210,7 +210,9 @@ export class SorobanClient {
         nativeToScVal(ttlLedgers, { type: "u32" }),
       ];
 
-      // Simulate first to avoid spending fee if lock is taken
+      // Simulate first to avoid spending fee if lock is taken. The same
+      // simulation is handed to invokeContract, which assembles and submits
+      // from it instead of simulating the claim a second time (#715).
       const tx = this._buildTx(config.coordinatorContractId, "claim", args, this.sourceAccount);
       const sim = await this._simulateTransaction(tx);
       if (sim.error || !rpc.Api.isSimulationSuccess(sim)) {
@@ -219,7 +221,9 @@ export class SorobanClient {
       if (sim.result?.retval && scValToNative(sim.result.retval) === false) {
         return false;
       }
-      const res = await this.invokeContract(config.coordinatorContractId, "claim", args);
+      const res = await this.invokeContract(config.coordinatorContractId, "claim", args, undefined, {
+        presimulated: { tx, simulation: sim },
+      });
       return res?.status === "SUCCESS" || res?.status === "PENDING";
     } catch (err) {
       logger.warn({ err: err.message, resource, id }, "claimExecution failed");
@@ -245,7 +249,17 @@ export class SorobanClient {
     }
   }
 
-  async invokeContract(contractId, method, args, correlationId) {
+  /**
+   * Simulates, assembles, signs and submits a contract call, with retries.
+   *
+   * `options.presimulated` lets a caller that already simulated the exact
+   * transaction (`{ tx, simulation }`) skip the first simulation: attempt 1
+   * assembles from it directly, so auth entries, resource fees and the
+   * footprint come from that simulation. Retries always rebuild and
+   * re-simulate, because the account sequence may have moved (#715).
+   */
+  async invokeContract(contractId, method, args, correlationId, options = {}) {
+    const { presimulated } = options;
     if (!this.sourceAccount || !this.sourceKeypair) {
       throw new Error("keeper secret required to invoke contract calls");
     }
@@ -254,9 +268,12 @@ export class SorobanClient {
     for (let attempt = 1; attempt <= config.retryMaxAttempts; attempt++) {
       try {
         this._assertLedgerCanSubmit();
-        const tx = this._buildTx(contractId, method, args, this.sourceAccount, correlationId);
+        const reuse = attempt === 1 && presimulated?.tx && presimulated?.simulation;
+        const tx = reuse
+          ? presimulated.tx
+          : this._buildTx(contractId, method, args, this.sourceAccount, correlationId);
 
-        const simulation = await this._simulateTransaction(tx);
+        const simulation = reuse ? presimulated.simulation : await this._simulateTransaction(tx);
         if (simulation.error || !rpc.Api.isSimulationSuccess(simulation)) {
           throw new Error(
             `${method} simulation failed: ${simulation.error ?? simulation.result?.error ?? "unknown"}`,

@@ -107,14 +107,31 @@ export default function DashboardPage() {
   }, []);
 
   const downloadSchedulesCsv = useCallback(() => {
-    const blob = new Blob([dashboardSchedulesCsv(vaults, streams, dcas)], { type: 'text/csv;charset=utf-8' });
+    // Apply the same role filter that the visible table uses so the export
+    // matches what the user sees (#639).
+    const fv = vaults.filter((v) => {
+      if (roleFilter === 'owner') return v.owner === address;
+      if (roleFilter === 'recipient') return v.recipient === address;
+      return true;
+    });
+    const fs = streams.filter((s) => {
+      if (roleFilter === 'owner') return s.owner === address;
+      if (roleFilter === 'recipient') return s.recipient === address;
+      return true;
+    });
+    const fd = dcas.filter((d) => {
+      if (roleFilter === 'owner') return d.owner === address;
+      if (roleFilter === 'recipient') return d.swap_receiver === address;
+      return true;
+    });
+    const blob = new Blob([dashboardSchedulesCsv(fv, fs, fd)], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
     link.download = 'chronostar-dashboard-schedules.csv';
     link.click();
     URL.revokeObjectURL(url);
-  }, [vaults, streams, dcas]);
+  }, [vaults, streams, dcas, roleFilter, address]);
 
   if (!isConnected) {
     return (

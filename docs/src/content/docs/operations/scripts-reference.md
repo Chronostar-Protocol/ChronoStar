@@ -19,12 +19,12 @@ Builds all three Soroban contracts and deploys them to the target network in a s
 
 | Item | Value |
 |------|-------|
-| **Usage** | `bash scripts/deploy-all.sh [testnet\|mainnet]` |
-| **Arguments** | `NETWORK` positional arg (default `testnet`) |
-| **Environment** | `stellar` CLI on PATH, Stellar identity named `deployer` funded with XLM |
+| **Usage** | `scripts/deploy-all.sh [--dry-run] [testnet\|mainnet]` (runs under bash via its shebang) |
+| **Arguments** | `NETWORK` positional arg (default `testnet`); `--dry-run` prints the build and deploy commands without submitting anything |
+| **Environment** | `stellar` CLI on PATH (or `STELLAR_CLI`); `STELLAR_DEPLOYER`, the Stellar CLI identity alias used as `--source` (default `deployer`), which must exist and be funded with XLM. The script checks the identity before building and exits with a clear error if it is missing. `DRY_RUN=1` is the same as `--dry-run` |
 | **Artifacts** | Prints three contract IDs (`VAULT_ID`, `STREAM_ID`, `DCA_ID`) to stdout |
 | **Mutates** | Yes — submits deploy transactions on-chain |
-| **Notes** | Calls `stellar contract build` then `stellar contract deploy` for each contract; exits non-zero on any failure |
+| **Notes** | Runs with `set -euo pipefail`: any failed command, including the build, stops the script before later contracts are deployed. Covered by `scripts/deploy-all.test.js` |
 
 ---
 
@@ -34,8 +34,8 @@ Regenerates the JSON ABI specs for all contracts from the compiled WASM.
 
 | Item | Value |
 |------|-------|
-| **Usage** | `bash scripts/generate-contract-specs.sh` |
-| **Environment** | `stellar` CLI on PATH; contracts must be built first |
+| **Usage** | `bash scripts/generate-contract-specs.sh` (`--list` prints the contract crates and exits) |
+| **Environment** | `cargo`, the `stellar` CLI and **`python3`** on PATH (override the interpreter with `PYTHON`). A bare `python` is not required |
 | **Artifacts** | `contract/*/spec.json` files |
 | **Mutates** | Writes local files only |
 
@@ -47,9 +47,11 @@ Deploys contracts to a local sandbox or testnet and seeds them with representati
 
 | Item | Value |
 |------|-------|
-| **Usage** | `node scripts/seed.js` |
-| **Environment** | `STELLAR_RPC_URL` (default `http://localhost:8000/soroban/rpc`), `STELLAR_NETWORK_PASSPHRASE`, `STELLAR_SOURCE_SECRET` |
-| **Artifacts** | Prints deployed contract IDs; creates 1 vault, 2 streams, 1 DCA policy |
+| **Usage** | `node scripts/seed.js [--skip-coordinator]` |
+| **Environment** | `STELLAR_RPC_URL` (default `http://localhost:8000/soroban/rpc`), `STELLAR_NETWORK_PASSPHRASE`, `SEED_SOURCE`, `SEED_RECIPIENT_A`, `SEED_RECIPIENT_B`, `VAULT_CONTRACT_ID` / `STREAM_CONTRACT_ID` / `DCA_CONTRACT_ID` (reuse deployed contracts), `COORDINATOR_CONTRACT_ID`, `SEED_KEEPER` (default `chrono-keeper`), `SEED_SKIP_COORDINATOR=1` |
+| **Artifacts** | Prints a JSON summary with deployed contract IDs and per-run `counts`. It tries to create 1 vault, 2 streams and 1 DCA policy, and registers one keeper with the coordinator |
+| **Counts** | For each of `vaults`, `streams`, `dcas` and `coordinatorRegistrations`, the summary reports `created`, `skipped` and `failed` for **this run**, plus `errors` and `skipped` reasons. A failed record does not stop the others, and the script exits 1 if any record failed |
+| **Coordinator** | Uses `COORDINATOR_CONTRACT_ID`, or deploys `keeper_coordinator.wasm` if it is built. If neither exists, the step is reported as skipped, not failed. Registration checks `is_registered` first, so re-running never registers the keeper twice. Pass `--skip-coordinator` or set `SEED_SKIP_COORDINATOR=1` to leave it out |
 | **Mutates** | Yes — deploys contracts and submits setup transactions |
 
 ---

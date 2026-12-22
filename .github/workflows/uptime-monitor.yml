@@ -22,7 +22,11 @@ jobs:
 
       - name: Check Backend Health
         run: |
-          BACKEND_URL="${{ secrets.BACKEND_HEALTH_URL || 'https://chronostar-backend-s905.onrender.com/healthz' }}"
+          BACKEND_URL="${{ secrets.BACKEND_HEALTH_URL }}"
+          if [ -z "$BACKEND_URL" ]; then
+            echo "❌ BACKEND_HEALTH_URL secret is not set"
+            exit 1
+          fi
           echo "Polling Backend Health Endpoint: $BACKEND_URL"
           RESPONSE=$(curl -sS --fail-with-body --connect-timeout 5 --max-time 15 "$BACKEND_URL") || {
             echo "❌ Backend request failed (network error or timeout)"
@@ -45,7 +49,11 @@ jobs:
 
       - name: Check Keeper Health
         run: |
-          KEEPER_URL="${{ secrets.KEEPER_HEALTH_URL || 'https://chronostar-keeper.onrender.com/healthz' }}"
+          KEEPER_URL="${{ secrets.KEEPER_HEALTH_URL }}"
+          if [ -z "$KEEPER_URL" ]; then
+            echo "❌ KEEPER_HEALTH_URL secret is not set"
+            exit 1
+          fi
           echo "Polling Keeper Health Endpoint: $KEEPER_URL"
           RESPONSE=$(curl -sS --fail-with-body --connect-timeout 5 --max-time 15 "$KEEPER_URL") || {
             echo "❌ Keeper request failed (network error or timeout)"

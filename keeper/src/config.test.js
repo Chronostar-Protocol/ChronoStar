@@ -28,6 +28,7 @@ describe('validateConfig', () => {
           keeperSecret: '',
           vaultContractId: 'C123',
           rpcUrl: 'https://soroban-testnet.stellar.org',
+          networkPassphrase: 'Test SDF Network ; September 2015',
           pollIntervalMs: 30000,
           maxLedgerStallMs: 120000,
           port: 3002,
@@ -51,6 +52,7 @@ describe('validateConfig', () => {
         streamContractId: '',
         dcaContractId: '',
         rpcUrl: 'https://soroban-testnet.stellar.org',
+        networkPassphrase: 'Test SDF Network ; September 2015',
         pollIntervalMs: 30000,
         maxLedgerStallMs: 120000,
         port: 3002,
@@ -71,6 +73,7 @@ describe('validateConfig', () => {
         keeperSecret: 'S...',
         vaultContractId: 'C123',
         rpcUrl: 'https://soroban-testnet.stellar.org',
+        networkPassphrase: 'Test SDF Network ; September 2015',
         pollIntervalMs: 30000,
         maxLedgerStallMs: 0,
         port: 3002,
@@ -91,6 +94,7 @@ describe('validateConfig', () => {
       keeperSecret: 'S...',
       vaultContractId: 'C123',
       rpcUrl: 'https://soroban-testnet.stellar.org',
+      networkPassphrase: 'Test SDF Network ; September 2015',
       pollIntervalMs: 30000,
       maxLedgerStallMs: 120000,
       port: 3002,
@@ -143,5 +147,70 @@ describe('retry delay bounds', () => {
       assert.equal(retryDelayMs(3, limits), expected);
       assert.equal(retryDelayMs(1024, limits), expected);
     }
+describe('validateConfig URL, passphrase and lock TTL (#714)', () => {
+  const base = {
+    keeperSecret: 'S...',
+    vaultContractId: 'C123',
+    rpcUrl: 'https://soroban-testnet.stellar.org',
+    networkPassphrase: 'Test SDF Network ; September 2015',
+    coordinatorLockTtlLedgers: 20,
+    pollIntervalMs: 30000,
+    maxLedgerStallMs: 120000,
+    port: 3002,
+    retryMaxAttempts: 5,
+    retryBaseDelayMs: 1000,
+    maxFeeStroops: 1000000,
+    dailyFeeBudgetStroops: 50000000,
+    journalMaxEntries: 500,
+  };
+
+  it('keeps valid custom values', async () => {
+    const { validateConfig } = await import('./config.js');
+    for (const override of [
+      { rpcUrl: 'http://localhost:8000/soroban/rpc' },
+      { rpcUrl: 'https://rpc.example.com:443/v1' },
+      { networkPassphrase: 'Public Global Stellar Network ; September 2015' },
+      { coordinatorLockTtlLedgers: 1 },
+      { coordinatorLockTtlLedgers: 1000 },
+    ]) {
+      const cfg = { ...base, ...override };
+      assert.doesNotThrow(() => validateConfig(cfg), JSON.stringify(override));
+      assert.deepEqual(cfg, { ...base, ...override });
+    }
+  });
+
+  it('rejects malformed and non-http RPC URLs', async () => {
+    const { validateConfig } = await import('./config.js');
+    assert.throws(() => validateConfig({ ...base, rpcUrl: 'not a url' }), /STELLAR_RPC_URL is not a valid URL/);
+    assert.throws(() => validateConfig({ ...base, rpcUrl: '' }), /STELLAR_RPC_URL is not a valid URL/);
+    assert.throws(() => validateConfig({ ...base, rpcUrl: 'ftp://rpc.example.com' }), /STELLAR_RPC_URL must use http or https/);
+    assert.throws(() => validateConfig({ ...base, rpcUrl: 'localhost:8000' }), /STELLAR_RPC_URL must use http or https/);
+  });
+
+  it('requires a network passphrase', async () => {
+    const { validateConfig } = await import('./config.js');
+    assert.throws(() => validateConfig({ ...base, networkPassphrase: '' }), /STELLAR_NETWORK_PASSPHRASE is required/);
+    assert.throws(() => validateConfig({ ...base, networkPassphrase: '   ' }), /STELLAR_NETWORK_PASSPHRASE is required/);
+    assert.throws(() => validateConfig({ ...base, networkPassphrase: undefined }), /STELLAR_NETWORK_PASSPHRASE is required/);
+  });
+
+  it('rejects lock TTLs outside 1..1000 and non-integers', async () => {
+    const { validateConfig } = await import('./config.js');
+    for (const ttl of [0, -1, 1001, 1.5, Number.NaN]) {
+      assert.throws(
+        () => validateConfig({ ...base, coordinatorLockTtlLedgers: ttl }),
+        /COORDINATOR_LOCK_TTL_LEDGERS must be a whole number from 1 to 1000/,
+        String(ttl)
+      );
+    }
+  });
+
+  it('parses integer env values strictly', async () => {
+    const { parseStrictInt } = await import('./config.js');
+    assert.equal(parseStrictInt('20', 5), 20);
+    assert.equal(parseStrictInt(undefined, 5), 5);
+    assert.equal(parseStrictInt('', 5), 5);
+    assert.ok(Number.isNaN(parseStrictInt('20abc', 5)));
+    assert.ok(Number.isNaN(parseStrictInt('1.5', 5)));
   });
 });
