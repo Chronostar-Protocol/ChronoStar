@@ -81,6 +81,10 @@ paths:
                 $ref: "#/components/schemas/StatsResponse"
         "429":
           $ref: "#/components/responses/RateLimited"
+        "502":
+          $ref: "#/components/responses/UpstreamBadResponse"
+        "503":
+          $ref: "#/components/responses/UpstreamUnavailable"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -177,6 +181,10 @@ paths:
           $ref: "#/components/responses/BadReadQuery"
         "429":
           $ref: "#/components/responses/RateLimitedAddress"
+        "502":
+          $ref: "#/components/responses/UpstreamBadResponse"
+        "503":
+          $ref: "#/components/responses/UpstreamUnavailable"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -211,6 +219,10 @@ paths:
           $ref: "#/components/responses/BadReadQuery"
         "429":
           $ref: "#/components/responses/RateLimitedAddress"
+        "502":
+          $ref: "#/components/responses/UpstreamBadResponse"
+        "503":
+          $ref: "#/components/responses/UpstreamUnavailable"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -245,6 +257,10 @@ paths:
           $ref: "#/components/responses/BadReadQuery"
         "429":
           $ref: "#/components/responses/RateLimitedAddress"
+        "502":
+          $ref: "#/components/responses/UpstreamBadResponse"
+        "503":
+          $ref: "#/components/responses/UpstreamUnavailable"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -304,6 +320,10 @@ paths:
                 code: DCA_NOT_FOUND
         "429":
           $ref: "#/components/responses/RateLimitedAddress"
+        "502":
+          $ref: "#/components/responses/UpstreamBadResponse"
+        "503":
+          $ref: "#/components/responses/UpstreamUnavailable"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -789,6 +809,10 @@ components:
             - DCA_NOT_FOUND
             - RATE_LIMITED
             - INTERNAL_ERROR
+            - UPSTREAM_TIMEOUT
+            - UPSTREAM_UNAVAILABLE
+            - UPSTREAM_INVALID_RESPONSE
+            - UPSTREAM_SIMULATION_FAILED
             - UPSTREAM_ERROR
           example: INVALID_ADDRESS
 
@@ -945,6 +969,28 @@ components:
             error: "Too many requests for this address, please try again later."
             code: RATE_LIMITED
 
+    UpstreamBadResponse:
+      description: Stellar RPC returned malformed data or could not simulate the request.
+      headers:
+        Retry-After:
+          description: Suggested retry delay in seconds when the failure is temporary.
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    UpstreamUnavailable:
+      description: Stellar RPC timed out or was temporarily unavailable.
+      headers:
+        Retry-After:
+          description: Suggested retry delay in seconds.
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
     InternalError:
       description: Internal server error.
       content:

@@ -45,7 +45,8 @@ describe('SorobanClient.readContract', () => {
       (error) =>
         error instanceof ContractSimulationError &&
         error.statusCode === 502 &&
-        error.message.includes('contract invocation failed'),
+        error.cause?.message === 'contract invocation failed' &&
+        !error.message.includes('contract invocation failed'),
     );
   });
 
