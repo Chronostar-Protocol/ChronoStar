@@ -9,6 +9,7 @@ import {
   cancelVaultTx,
   createStreamTx,
   createDcaTx,
+  type ContractTxOptions,
 } from "./contracts";
 import { getNetworkPassphrase, DEFAULT_TESTNET_PASSPHRASE } from "./config";
 
@@ -278,5 +279,46 @@ describe("Transaction Builder & Contract Functions", () => {
         skipSimulation: true,
       }),
     ).rejects.toThrow("Transaction submission did not return a valid transaction hash");
+  });
+});
+
+describe("ContractTxOptions interface regression (#659)", () => {
+  // A stray `*/` once sat inside this interface, which broke TypeScript
+  // parsing of the whole module. Exercising every field here means
+  // `npm run typecheck` (already run in CI on frontend/** changes) fails
+  // if the interface stops parsing or a field is dropped/renamed, and the
+  // @ts-expect-error below fails if a field type is loosened to `any`.
+  it("preserves every intended field with its intended type", async () => {
+    const fees: string[] = [];
+    const options: ContractTxOptions = {
+      signer: async (transactionXdr, signerOptions) =>
+        signerOptions?.networkPassphrase ? transactionXdr : null,
+      server: undefined,
+      submitter: async () => ({ hash: "ab".repeat(32) }),
+      networkPassphrase: "Test SDF Network ; September 2015",
+      rpcUrl: "https://soroban-testnet.stellar.org",
+      contractId: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM",
+      currentLedger: 123,
+      skipSimulation: true,
+      onFeeEstimate: (fee) => fees.push(fee),
+    };
+
+    await expect(options.signer?.("xdr", {})).resolves.toBeNull();
+    await expect(
+      options.signer?.("xdr", { networkPassphrase: options.networkPassphrase }),
+    ).resolves.toBe("xdr");
+    await expect(options.submitter?.("signed")).resolves.toEqual({
+      hash: "ab".repeat(32),
+    });
+    options.onFeeEstimate?.("100");
+    expect(fees).toEqual(["100"]);
+    expect(options.currentLedger).toBe(123);
+    expect(options.skipSimulation).toBe(true);
+
+    const invalid: ContractTxOptions = {
+      // @ts-expect-error onFeeEstimate receives a string fee, not a number
+      onFeeEstimate: (fee: number) => fees.push(String(fee)),
+    };
+    expect(typeof invalid.onFeeEstimate).toBe("function");
   });
 });
