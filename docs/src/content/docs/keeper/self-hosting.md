@@ -51,7 +51,8 @@ CMD ["node", "src/index.js"]
 | `PORT` | `3002` | HTTP server port |
 | `LOG_LEVEL` | `info` | Pino log level |
 | `RETRY_MAX_ATTEMPTS` | `5` | Max retries for failed invocations |
-| `RETRY_BASE_DELAY_MS` | `1000` | Base delay for exponential backoff |
+| `RETRY_BASE_DELAY_MS` | `1000` | Base delay for exponential backoff; must not exceed the maximum |
+| `RETRY_MAX_DELAY_MS` | `30000` | Caps each retry delay. Equal values produce a constant delay; 0/0 disables waiting. |
 
 ## HTTP Endpoints
 

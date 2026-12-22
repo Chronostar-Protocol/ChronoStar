@@ -278,3 +278,87 @@ describe("SorobanClient coordinator registration", () => {
     await assert.rejects(client.register("CCOORD"), /keeper secret required/);
   });
 });
+
+describe("SorobanClient claimExecution simulates once (#715)", () => {
+  const keeper = Keypair.random();
+
+  function claimClient({ retval = xdr.ScVal.scvBool(true), send } = {}) {
+    const client = new SorobanClient();
+    client.sourceAccount = new Account(keeper.publicKey(), "1");
+    client.sourceKeypair = { publicKey: () => keeper.publicKey(), sign: () => {} };
+    client.server = {
+      getAccount: mock.fn(async () => new Account(keeper.publicKey(), "1")),
+      simulateTransaction: mock.fn(async () => ({
+        result: { retval },
+        transactionData: {},
+        latestLedger: 10,
+      })),
+      sendTransaction: mock.fn(send ?? (async () => ({ status: "SUCCESS", hash: "claimhash" }))),
+    };
+    client._assemble = mock.fn(() => ({ sign: mock.fn(), fee: "100" }));
+    return client;
+  }
+
+  async function withCoordinator(fn) {
+    const original = {
+      coordinatorContractId: config.coordinatorContractId,
+      retryMaxAttempts: config.retryMaxAttempts,
+      retryBaseDelayMs: config.retryBaseDelayMs,
+    };
+    config.coordinatorContractId = TEST_CONTRACT;
+    config.retryBaseDelayMs = 0;
+    try {
+      await fn();
+    } finally {
+      Object.assign(config, original);
+    }
+  }
+
+  it("a successful claim performs one simulation and one submission", async () => {
+    await withCoordinator(async () => {
+      const client = claimClient();
+      assert.strictEqual(await client.claimExecution("vault", 7), true);
+      assert.strictEqual(client.server.simulateTransaction.mock.callCount(), 1);
+      assert.strictEqual(client.server.sendTransaction.mock.callCount(), 1);
+      // Submission is assembled from that single simulation (auth + fees).
+      assert.strictEqual(client._assemble.mock.callCount(), 1);
+      const [, simulationUsed] = client._assemble.mock.calls[0].arguments;
+      assert.strictEqual(simulationUsed.latestLedger, 10);
+    });
+  });
+
+  it("a lock already held is detected from the one simulation and never submitted", async () => {
+    await withCoordinator(async () => {
+      const client = claimClient({ retval: xdr.ScVal.scvBool(false) });
+      assert.strictEqual(await client.claimExecution("vault", 7), false);
+      assert.strictEqual(client.server.simulateTransaction.mock.callCount(), 1);
+      assert.strictEqual(client.server.sendTransaction.mock.callCount(), 0);
+    });
+  });
+
+  it("a retry after a failed submission re-simulates, once per extra attempt", async () => {
+    await withCoordinator(async () => {
+      config.retryMaxAttempts = 2;
+      let sends = 0;
+      const client = claimClient({
+        send: async () => {
+          sends += 1;
+          if (sends === 1) throw new Error("network blip");
+          return { status: "SUCCESS", hash: "claimhash" };
+        },
+      });
+      assert.strictEqual(await client.claimExecution("stream", 3), true);
+      // 1 shared simulation for attempt 1, 1 fresh simulation for attempt 2.
+      assert.strictEqual(client.server.simulateTransaction.mock.callCount(), 2);
+      assert.strictEqual(client.server.sendTransaction.mock.callCount(), 2);
+    });
+  });
+
+  it("invokeContract without a presimulation still simulates every attempt", async () => {
+    await withCoordinator(async () => {
+      const client = claimClient();
+      await client.invokeContract(TEST_CONTRACT, "release", []);
+      assert.strictEqual(client.server.simulateTransaction.mock.callCount(), 1);
+    });
+  });
+});

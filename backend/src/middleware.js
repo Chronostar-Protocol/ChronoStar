@@ -5,14 +5,21 @@ import { Address, StrKey } from '@stellar/stellar-sdk';
 
 const STELLAR_PUBLIC_KEY_RE = /^G[A-Z0-9]{55}$/;
 
+// Correlation IDs: printable ASCII, no whitespace or control characters, max 128 chars.
+const CORRELATION_ID_MAX_LEN = 128;
+const CORRELATION_ID_RE = /^[\x21-\x7E]{1,128}$/;
+
 export function genReqId(req, res) {
-  const correlationId = req.headers['x-correlation-id'];
-  const id = typeof correlationId === 'string' && correlationId
-    ? correlationId
-    : crypto.randomUUID();
+  const raw = req.headers['x-correlation-id'];
+  const id =
+    typeof raw === 'string' && CORRELATION_ID_RE.test(raw)
+      ? raw
+      : crypto.randomUUID();
   res.setHeader('X-Correlation-ID', id);
   return id;
 }
+
+export { CORRELATION_ID_MAX_LEN };
 
 /**
  * Accepts every address form the API can look up: account public keys (G...),

@@ -5,7 +5,7 @@
   "monitors": [
     {
       "name": "ChronoStar Backend Health",
-      "endpoint": "https://chronostar-backend-s905.onrender.com/healthz",
+      "endpoint_env": "BACKEND_HEALTH_URL",
       "method": "GET",
       "interval_seconds": 60,
       "timeout_seconds": 10,
@@ -15,7 +15,7 @@
     },
     {
       "name": "ChronoStar Keeper Worker Health",
-      "endpoint": "http://localhost:3002/healthz",
+      "endpoint_env": "KEEPER_HEALTH_URL",
       "method": "GET",
       "interval_seconds": 60,
       "timeout_seconds": 10,

@@ -5,13 +5,70 @@ import request from "supertest";
 import { Account, Keypair, MuxedAccount, StrKey } from "@stellar/stellar-sdk";
 import {
   addressRouteLimiter,
+  CORRELATION_ID_MAX_LEN,
   createLimiter,
   eventsLimiter,
+  genReqId,
   globalLimiter,
   isValidStellarAddress,
   validateStellarAddress,
 } from "./middleware.js";
 import { SorobanClient } from "./soroban-client.js";
+
+function makeReqRes(correlationHeader) {
+  const headers = {};
+  if (correlationHeader !== undefined) headers['x-correlation-id'] = correlationHeader;
+  const responseHeaders = {};
+  const res = { setHeader: (k, v) => { responseHeaders[k] = v; } };
+  return { req: { headers }, res, responseHeaders };
+}
+
+describe("genReqId", () => {
+  it("generates a UUID when no header is present", () => {
+    const { req, res, responseHeaders } = makeReqRes();
+    const id = genReqId(req, res);
+    assert.match(id, /^[0-9a-f-]{36}$/);
+    assert.strictEqual(responseHeaders['X-Correlation-ID'], id);
+  });
+
+  it("passes through a valid correlation ID", () => {
+    const valid = "my-request-id_123";
+    const { req, res, responseHeaders } = makeReqRes(valid);
+    const id = genReqId(req, res);
+    assert.strictEqual(id, valid);
+    assert.strictEqual(responseHeaders['X-Correlation-ID'], valid);
+  });
+
+  it("generates a replacement UUID when the ID exceeds the max length", () => {
+    const oversized = "a".repeat(CORRELATION_ID_MAX_LEN + 1);
+    const { req, res } = makeReqRes(oversized);
+    const id = genReqId(req, res);
+    assert.notStrictEqual(id, oversized);
+    assert.match(id, /^[0-9a-f-]{36}$/);
+  });
+
+  it("generates a replacement UUID for an ID exactly at the max length", () => {
+    const atLimit = "z".repeat(CORRELATION_ID_MAX_LEN);
+    const { req, res } = makeReqRes(atLimit);
+    const id = genReqId(req, res);
+    assert.strictEqual(id, atLimit);
+  });
+
+  it("generates a replacement UUID when the ID contains control characters or whitespace", () => {
+    for (const bad of ["\t tab", "new\nline", "null\x00byte", "space here"]) {
+      const { req, res } = makeReqRes(bad);
+      const id = genReqId(req, res);
+      assert.notStrictEqual(id, bad, `should replace "${bad}"`);
+      assert.match(id, /^[0-9a-f-]{36}$/, `replacement for "${bad}" should be a UUID`);
+    }
+  });
+
+  it("generates a replacement UUID for an empty string", () => {
+    const { req, res } = makeReqRes("");
+    const id = genReqId(req, res);
+    assert.match(id, /^[0-9a-f-]{36}$/);
+  });
+});
 
 const G_ADDRESS = Keypair.random().publicKey();
 const C_ADDRESS = StrKey.encodeContract(new Uint8Array(32).fill(9));
