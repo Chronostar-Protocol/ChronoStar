@@ -20,7 +20,7 @@ Time-based payment primitives for the Stellar ecosystem: time-locked vaults, rec
 ## Deployed Services
 
 | Service       | URL                                                   |
-| ------------- | ----------------------------------------------------- |
+| ------------- | ----------------------------------------------------- | 
 | Frontend      | https://chrono-star.vercel.app                        |
 | Backend API   | https://chronostar-backend-s905.onrender.com          |
 | Documentation | https://chronostar-protocol.github.io/ChronoStar      |
