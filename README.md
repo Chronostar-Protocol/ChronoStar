@@ -74,6 +74,7 @@ cargo test
 
 # Backend
 cd backend
+cp .env.example .env            # fill in at least one contract ID for /healthz
 npm install
 npm run dev
 
@@ -89,6 +90,8 @@ cp .env.example .env                # fill in secret + addresses
 npm install
 npm start
 ```
+
+Run `npm test` in `backend`, `frontend`, and `keeper`; root `npm run format:check` verifies Prettier formatting.
 
 ## Running the Keeper
 
