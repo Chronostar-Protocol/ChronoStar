@@ -6,19 +6,17 @@ Thanks for your interest in contributing! ChronoStar is a Stellar Soroban protoc
 
 ## Prerequisites
 
-This section is the authoritative contributor prerequisite list. Supported Node.js and Rust versions are defined only in the [Version Compatibility Matrix](docs/src/content/docs/getting-started/version-compatibility.md). When version requirements change, update that matrix.
-
-- **Node.js** — required for the backend, frontend, keeper, and docs workspaces. Use the version in [`.nvmrc`](.nvmrc) for local development.
-- **Rust** with the `wasm32-unknown-unknown` target — required to build and test contracts:
+- **Node.js** >=22.0.0 (enforced across root and workspace engines; see `.nvmrc`)
+- **Rust** 1.84.0 pinned toolchain with the `wasm32-unknown-unknown` target
+- **Node.js** 22+
+- **Rust** 1.80.0+ (MSRV) with the `wasm32-unknown-unknown` target
   ```bash
   rustup target add wasm32-unknown-unknown
   ```
-- **Soroban CLI** (`stellar` or `soroban`):
+- **Soroban CLI** (`stellar` or `soroban`)
   ```bash
   cargo install --locked stellar-cli --features opt
   ```
-
-First-run commands are in [Running Locally](#running-locally). New contributors can also follow the [Quickstart](docs/src/content/docs/getting-started/quickstart.md) and the [Good-First-Issue Onboarding Curriculum](docs/src/content/docs/getting-started/onboarding-curriculum.md).
 
 ## Running Locally
 
@@ -125,8 +123,6 @@ actionlint -color
 # WASM Bytecode Size Budgets (#438)
 npm run check:wasm-budget
 ```
-
-The WASM budget check can be run from any directory. It looks for contract artifacts under `contract/` relative to the repository root, and writes `wasm-size-report.md` and `wasm-size-report.json` to the repository root, which is where CI uploads them from. Set `WASM_REPORT_DIR` to write them somewhere else; a relative value is resolved against the repository root.
 
 ## Branch & Commit Conventions
 

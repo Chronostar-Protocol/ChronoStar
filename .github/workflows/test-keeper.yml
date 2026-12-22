@@ -5,11 +5,9 @@ on:
     branches: [master]
     paths:
       - 'keeper/**'
-      - '.github/workflows/test-keeper.yml'
   pull_request:
     paths:
       - 'keeper/**'
-      - '.github/workflows/test-keeper.yml'
 
 jobs:
   lint:

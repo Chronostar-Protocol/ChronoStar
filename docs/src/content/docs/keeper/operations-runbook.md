@@ -154,18 +154,3 @@ if (report.summary.duplicates > 0) {
   process.exit(1);
 }
 ```
-
-## Startup configuration checks
-
-The keeper validates its configuration before it starts polling and exits with a list of every problem it found. Besides the numeric limits, it checks:
-
-| Variable | Rule |
-|----------|------|
-| `STELLAR_RPC_URL` | Absolute `http://` or `https://` URL with a host. Values like `localhost:8000` or `ftp://...` are rejected. |
-| `STELLAR_NETWORK_PASSPHRASE` | Must be non-empty. |
-| `COORDINATOR_LOCK_TTL_LEDGERS` | Whole number from 1 to 1000, the coordinator contract's `MAX_LOCK_TTL_LEDGERS`. Values such as `20abc` or `1.5` are rejected, not truncated. |
-
-## Health staleness threshold
-
-`/healthz` marks a watcher stale when its last poll is older than `MAX_LEDGER_STALL_MS` (default 120000), the same threshold used for ledger-stall detection. The response includes `staleThresholdMs` (the effective value) and `staleWatcherNames`, so you can see which watcher tripped the check.
-

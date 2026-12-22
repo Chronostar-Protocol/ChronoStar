@@ -42,7 +42,7 @@ paths:
     get:
       operationId: healthCheck
       summary: Health check
-      description: Returns 200 when startup configuration is valid or 503 in diagnostics-only mode. This probe never calls Soroban RPC.
+      description: Returns the health status of the backend service.
       tags:
         - System
       responses:
@@ -72,19 +72,12 @@ paths:
       responses:
         "200":
           description: Aggregated stats across all contracts.
-          headers:
-            X-ChronoStar-Metadata:
-              $ref: "#/components/headers/DeploymentMetadata"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/StatsResponse"
         "429":
           $ref: "#/components/responses/RateLimited"
-        "502":
-          $ref: "#/components/responses/UpstreamBadResponse"
-        "503":
-          $ref: "#/components/responses/UpstreamUnavailable"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -106,14 +99,9 @@ paths:
             Optional correlation identifier (e.g. a keeper poll-cycle ID).
             When supplied, it is used as the server-side request ID, logged
             by the backend, and echoed back in the response header.
-            Allowed characters: printable ASCII (0x21–0x7E); no spaces,
-            tabs, or control characters. Maximum length: 128 characters.
-            Values that exceed the limit or contain disallowed characters
-            are silently replaced with a server-generated UUID.
           schema:
             type: string
-            maxLength: 128
-            pattern: '^[\x21-\x7E]{1,128}$'
+            format: uuid
           example: 9f1c2f7a-3c2e-4b1a-9d0e-5f6a7b8c9d0e
         - name: limit
           in: query
@@ -131,8 +119,6 @@ paths:
         "200":
           description: List of upcoming events, sorted by remaining ledgers ascending.
           headers:
-            X-ChronoStar-Metadata:
-              $ref: "#/components/headers/DeploymentMetadata"
             X-Correlation-ID:
               description: Echo of the correlation ID used for this request.
               schema:
@@ -143,8 +129,6 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Event"
-        "400":
-          $ref: "#/components/responses/BadReadQuery"
         "429":
           $ref: "#/components/responses/RateLimited"
         "500":
@@ -155,22 +139,15 @@ paths:
       operationId: getSchedules
       summary: Vaults for a Stellar address
       description: >
-        Returns a page of schedule-vault entries owned by the given Stellar
+        Returns all schedule-vault entries owned by the given Stellar
         public key. Each vault represents a time-locked token transfer.
       tags:
         - Schedules
       parameters:
         - $ref: "#/components/parameters/StellarAddress"
-        - $ref: "#/components/parameters/AddressListLimit"
-        - $ref: "#/components/parameters/AddressListCursor"
       responses:
         "200":
           description: List of vaults owned by the address.
-          headers:
-            X-Next-Cursor:
-              $ref: "#/components/headers/NextCursor"
-            Link:
-              $ref: "#/components/headers/NextPage"
           content:
             application/json:
               schema:
@@ -178,13 +155,9 @@ paths:
                 items:
                   $ref: "#/components/schemas/Vault"
         "400":
-          $ref: "#/components/responses/BadReadQuery"
+          $ref: "#/components/responses/BadAddress"
         "429":
           $ref: "#/components/responses/RateLimitedAddress"
-        "502":
-          $ref: "#/components/responses/UpstreamBadResponse"
-        "503":
-          $ref: "#/components/responses/UpstreamUnavailable"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -193,22 +166,15 @@ paths:
       operationId: getStreams
       summary: Streams for a Stellar address
       description: >
-        Returns a page of recurring-stream entries where the address is either
+        Returns all recurring-stream entries where the address is either
         the owner or the recipient.
       tags:
         - Streams
       parameters:
         - $ref: "#/components/parameters/StellarAddress"
-        - $ref: "#/components/parameters/AddressListLimit"
-        - $ref: "#/components/parameters/AddressListCursor"
       responses:
         "200":
           description: List of streams for the address.
-          headers:
-            X-Next-Cursor:
-              $ref: "#/components/headers/NextCursor"
-            Link:
-              $ref: "#/components/headers/NextPage"
           content:
             application/json:
               schema:
@@ -216,13 +182,9 @@ paths:
                 items:
                   $ref: "#/components/schemas/Stream"
         "400":
-          $ref: "#/components/responses/BadReadQuery"
+          $ref: "#/components/responses/BadAddress"
         "429":
           $ref: "#/components/responses/RateLimitedAddress"
-        "502":
-          $ref: "#/components/responses/UpstreamBadResponse"
-        "503":
-          $ref: "#/components/responses/UpstreamUnavailable"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -231,22 +193,15 @@ paths:
       operationId: getDCA
       summary: DCA policies for a Stellar address
       description: >
-        Returns a page of dollar-cost-averaging policies owned by the given
+        Returns all dollar-cost-averaging policies owned by the given
         Stellar public key.
       tags:
         - DCA
       parameters:
         - $ref: "#/components/parameters/StellarAddress"
-        - $ref: "#/components/parameters/AddressListLimit"
-        - $ref: "#/components/parameters/AddressListCursor"
       responses:
         "200":
           description: List of DCA policies for the address.
-          headers:
-            X-Next-Cursor:
-              $ref: "#/components/headers/NextCursor"
-            Link:
-              $ref: "#/components/headers/NextPage"
           content:
             application/json:
               schema:
@@ -254,13 +209,9 @@ paths:
                 items:
                   $ref: "#/components/schemas/DCA"
         "400":
-          $ref: "#/components/responses/BadReadQuery"
+          $ref: "#/components/responses/BadAddress"
         "429":
           $ref: "#/components/responses/RateLimitedAddress"
-        "502":
-          $ref: "#/components/responses/UpstreamBadResponse"
-        "503":
-          $ref: "#/components/responses/UpstreamUnavailable"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -278,15 +229,15 @@ paths:
         - name: id
           in: path
           required: true
-          description: DCA policy id, a positive unsigned 64-bit decimal string.
+          description: DCA policy id. Must be a positive integer.
           schema:
-            type: string
-            pattern: "^[1-9][0-9]{0,19}$"
-          example: "1"
+            type: integer
+            minimum: 1
+          example: 1
         - name: start
           in: query
           required: false
-          description: First execution record to return (1-based). Omission defaults to 1; invalid values return 400.
+          description: First execution record to return (1-based). Unparseable values fall back to 1.
           schema:
             type: integer
             minimum: 1
@@ -294,7 +245,7 @@ paths:
         - name: limit
           in: query
           required: false
-          description: Maximum records to return. Defaults to 50 when omitted, above 50 is clamped, and invalid values return 400.
+          description: Maximum records to return. Clamped to 50; unparseable values fall back to 50.
           schema:
             type: integer
             minimum: 1
@@ -308,7 +259,16 @@ paths:
               schema:
                 $ref: "#/components/schemas/DCAHistory"
         "400":
-          $ref: "#/components/responses/BadReadQuery"
+          description: Invalid address format or DCA id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                badId:
+                  value:
+                    error: "Invalid DCA id. Must be a positive integer."
+                    code: INVALID_DCA_ID
         "404":
           description: The address owns no DCA policy with this id.
           content:
@@ -320,10 +280,6 @@ paths:
                 code: DCA_NOT_FOUND
         "429":
           $ref: "#/components/responses/RateLimitedAddress"
-        "502":
-          $ref: "#/components/responses/UpstreamBadResponse"
-        "503":
-          $ref: "#/components/responses/UpstreamUnavailable"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -358,7 +314,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/Error"
 
   /api/openapi.json:
     get:
@@ -411,23 +367,6 @@ components:
         maxLength: 69
       example: GBXGQJYF4VCR6J7QCRDMYNCHTSONGZXYQHG7OFNZFLZJGXA7ZUGA7AJE
 
-    AddressListLimit:
-      name: limit
-      in: query
-      description: Number of records in the page. Defaults to 50; values above 100 are clamped to 100.
-      schema:
-        type: integer
-        minimum: 1
-        maximum: 100
-        default: 50
-    AddressListCursor:
-      name: cursor
-      in: query
-      description: Return ids strictly after this unsigned decimal id. Use X-Next-Cursor from the previous response.
-      schema:
-        type: string
-        pattern: "^[1-9][0-9]{0,19}$"
-
   schemas:
     HealthResponse:
       type: object
@@ -438,25 +377,6 @@ components:
           type: string
           example: ok
 
-    AggregateMetadata:
-      type: object
-      required: [networkPassphrase, contractIds, observedLedger, generatedAt]
-      properties:
-        networkPassphrase:
-          type: string
-        contractIds:
-          type: object
-          additionalProperties:
-            type: string
-          description: Configured vault, stream, and DCA contract IDs.
-        observedLedger:
-          type: integer
-          nullable: true
-          description: Latest ledger observed from RPC, or null when unavailable. Individual reads are not pinned to this ledger.
-        generatedAt:
-          type: string
-          format: date-time
-
     StatsResponse:
       type: object
       required:
@@ -464,7 +384,6 @@ components:
         - streams
         - dca
         - totalValueLocked
-        - metadata
       properties:
         vaults:
           $ref: "#/components/schemas/VaultStats"
@@ -472,8 +391,6 @@ components:
           $ref: "#/components/schemas/StreamStats"
         dca:
           $ref: "#/components/schemas/DCAStats"
-        metadata:
-          $ref: "#/components/schemas/AggregateMetadata"
         totalValueLocked:
           type: string
           description: Total value locked across all contracts (currently always "0").
@@ -576,12 +493,8 @@ components:
         - status
       properties:
         id:
-          oneOf:
-            - type: integer
-              minimum: 1
-              maximum: 9007199254740991
-            - type: string
-              pattern: "^[1-9][0-9]{0,19}$"
+          type: integer
+          format: uint64
           description: On-chain vault identifier.
           example: 1
         owner:
@@ -639,12 +552,8 @@ components:
         - status
       properties:
         id:
-          oneOf:
-            - type: integer
-              minimum: 1
-              maximum: 9007199254740991
-            - type: string
-              pattern: "^[1-9][0-9]{0,19}$"
+          type: integer
+          format: uint64
           description: On-chain stream identifier.
           example: 1
         owner:
@@ -718,12 +627,8 @@ components:
         - status
       properties:
         id:
-          oneOf:
-            - type: integer
-              minimum: 1
-              maximum: 9007199254740991
-            - type: string
-              pattern: "^[1-9][0-9]{0,19}$"
+          type: integer
+          format: uint64
           description: On-chain DCA policy identifier.
           example: 1
         owner:
@@ -809,11 +714,6 @@ components:
             - DCA_NOT_FOUND
             - RATE_LIMITED
             - INTERNAL_ERROR
-            - UPSTREAM_TIMEOUT
-            - UPSTREAM_UNAVAILABLE
-            - UPSTREAM_INVALID_RESPONSE
-            - UPSTREAM_SIMULATION_FAILED
-            - UPSTREAM_ERROR
           example: INVALID_ADDRESS
 
     ConfigErrorResponse:
@@ -861,12 +761,7 @@ components:
         - executions
       properties:
         dcaId:
-          oneOf:
-            - type: integer
-              minimum: 1
-              maximum: 9007199254740991
-            - type: string
-              pattern: "^[1-9][0-9]{0,19}$"
+          type: integer
         start:
           type: integer
         limit:
@@ -878,18 +773,6 @@ components:
             additionalProperties: true
 
   headers:
-    NextCursor:
-      description: Cursor for the next page; absent when this is the last page.
-      schema:
-        type: string
-    NextPage:
-      description: Relative next-page link (rel=next); absent when this is the last page.
-      schema:
-        type: string
-    DeploymentMetadata:
-      description: JSON metadata using the AggregateMetadata schema; the observed ledger is informational, not a pinned snapshot.
-      schema:
-        type: string
     RateLimitLimit:
       description: Requests allowed in the current window.
       schema:
@@ -908,19 +791,6 @@ components:
         type: integer
 
   responses:
-    BadReadQuery:
-      description: Invalid address, id, start, limit, or cursor. Defaults only apply to omitted query parameters.
-      content:
-        application/json:
-          schema:
-            type: object
-            required: [error, code]
-            properties:
-              error:
-                type: string
-              code:
-                type: string
-                enum: [INVALID_ADDRESS, INVALID_DCA_ID, INVALID_LIMIT, INVALID_START, INVALID_CURSOR]
     BadAddress:
       description: Invalid Stellar address format.
       content:
@@ -928,6 +798,7 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
           example:
+            error: "Invalid Stellar address. Must be a G-starting 56-character public key."
             code: INVALID_ADDRESS
             error: "Invalid Stellar address. Expected an account (G...), contract (C...) or muxed account (M...) address."
 
@@ -969,28 +840,6 @@ components:
             error: "Too many requests for this address, please try again later."
             code: RATE_LIMITED
 
-    UpstreamBadResponse:
-      description: Stellar RPC returned malformed data or could not simulate the request.
-      headers:
-        Retry-After:
-          description: Suggested retry delay in seconds when the failure is temporary.
-          schema:
-            type: integer
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorResponse"
-    UpstreamUnavailable:
-      description: Stellar RPC timed out or was temporarily unavailable.
-      headers:
-        Retry-After:
-          description: Suggested retry delay in seconds.
-          schema:
-            type: integer
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorResponse"
     InternalError:
       description: Internal server error.
       content:

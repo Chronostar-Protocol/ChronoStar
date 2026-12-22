@@ -43,15 +43,6 @@ stellar contract optimize --wasm target/wasm32-unknown-unknown/release/dca_polic
 
 ## Step 3: Deploy Contracts to Mainnet
 
-The examples below use a Stellar CLI identity named `deployer`. `scripts/deploy-all.sh` reads the identity from `STELLAR_DEPLOYER` (default `deployer`) and stops before building if that identity does not exist. Run it with `--dry-run` first to check the identity and see the exact commands:
-
-```bash
-STELLAR_DEPLOYER=my-mainnet-key scripts/deploy-all.sh --dry-run mainnet
-STELLAR_DEPLOYER=my-mainnet-key scripts/deploy-all.sh mainnet
-```
-
-To deploy by hand instead:
-
 ```bash
 # Deploy ScheduleVault
 stellar contract deploy \

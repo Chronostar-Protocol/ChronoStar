@@ -8,8 +8,6 @@ import {
   claimVaultTx,
   cancelVaultTx,
   createStreamTx,
-  createSplitStreamTx,
-  streamSplits,
   createDcaTx,
 } from "./contracts";
 import { getNetworkPassphrase, DEFAULT_TESTNET_PASSPHRASE } from "./config";
@@ -89,35 +87,6 @@ describe("Transaction Builder & Contract Functions", () => {
     label: "Test Vault",
   };
   const successfulSubmitter = () => vi.fn(async () => ({ hash: "ab".repeat(32) }));
-
-  it("encodes all split recipients and shares in one offline Soroban invocation", async () => {
-    const signer = vi.fn(async (unsigned: string) => unsigned);
-    const submitter = successfulSubmitter();
-    const built = await createSplitStreamTx(sender, {
-      recipients: [{ recipient, amount: "100" }, { recipient: sender, amount: "300" }],
-      token,
-      durationLedgers: "1440",
-    }, { signer, submitter, contractId, skipSimulation: true, networkPassphrase: DEFAULT_TESTNET_PASSPHRASE });
-
-    const transaction = new Transaction(built.xdr!, DEFAULT_TESTNET_PASSPHRASE);
-    expect(transaction.operations).toHaveLength(1);
-    const operation = transaction.operations[0];
-    if (operation.type !== "invokeHostFunction") throw new Error("expected invocation");
-    const invocation = operation.func.invokeContract();
-    expect(invocation.functionName().toString()).toBe("create_split_stream");
-    const args = invocation.args();
-    const decodedShares = args[1].vec()?.map((split) => split.map()?.[1].val().u32());
-    expect(decodedShares).toEqual([2500, 7500]);
-    expect(signer).toHaveBeenCalledTimes(1);
-    expect(submitter).toHaveBeenCalledTimes(1);
-  });
-
-  it("rejects duplicate recipients or unrepresentable splits before building", () => {
-    expect(() => streamSplits([{ recipient, amount: "1" }, { recipient: recipient.toLowerCase(), amount: "2" }]))
-      .toThrow("duplicate address");
-    expect(() => streamSplits([{ recipient, amount: "1" }, { recipient: sender, amount: "1000000" }]))
-      .toThrow("cannot be represented");
-  });
 
   it("builds and wallet-signs create_vault before submitting it", async () => {
     const signerMock = vi.fn(async (xdr: string) => xdr);

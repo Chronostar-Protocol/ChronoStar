@@ -5,10 +5,11 @@ description: Deploy contracts, run the keeper, and open the dashboard.
 
 ## Prerequisites
 
-Install the tools in [CONTRIBUTING.md](https://github.com/Chronostar-Protocol/ChronoStar/blob/master/CONTRIBUTING.md). Supported Node.js and Rust versions are listed in the [Version Compatibility Matrix](../version-compatibility/).
-
-- Node.js (see `.nvmrc`)
-- Rust with the `wasm32-unknown-unknown` target
+- Node.js >=22.0.0 (see `.nvmrc`)
+- Rust 1.84.0 with `wasm32-unknown-unknown` target
+- Stellar Testnet account with some tokens
+- Node.js v22+
+- Rust 1.80.0+ (MSRV) with `wasm32-unknown-unknown` target
 - Stellar Testnet account with some tokens (see [Trustlines & Funding Prerequisites](./trustlines-and-funding/))
 - Freighter wallet (browser extension)
 

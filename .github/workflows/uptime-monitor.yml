@@ -21,31 +21,17 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Check Backend Health
-        env:
-          BACKEND_URL: ${{ secrets.BACKEND_HEALTH_URL || 'https://chronostar-backend-s905.onrender.com/healthz' }}
         run: |
-          # Keep the URL out of command arguments and logs. Reject newlines and
-          # escape quote/backslash characters in the curl configuration.
-          if [[ "$BACKEND_URL" == *$'\r'* || "$BACKEND_URL" == *$'\n'* ]]; then
-            echo "Invalid Backend health endpoint configuration"
-            exit 1
-          fi
-          URL_CONFIG=$(printf '%s' "$BACKEND_URL" | sed 's/[\\"]/\\&/g')
-          RESPONSE=$(printf 'url = "%s"\n' "$URL_CONFIG" |
-            curl --disable --silent --fail --globoff --proto '=http,https' --connect-timeout 5 --max-time 15 --config -) || {
-          BACKEND_URL="${{ secrets.BACKEND_HEALTH_URL }}"
-          if [ -z "$BACKEND_URL" ]; then
-            echo "❌ BACKEND_HEALTH_URL secret is not set"
-            exit 1
-          fi
+          BACKEND_URL="${{ secrets.BACKEND_HEALTH_URL || 'https://chronostar-backend-s905.onrender.com/healthz' }}"
           echo "Polling Backend Health Endpoint: $BACKEND_URL"
           RESPONSE=$(curl -sS --fail-with-body --connect-timeout 5 --max-time 15 "$BACKEND_URL") || {
             echo "❌ Backend request failed (network error or timeout)"
             exit 1
           }
-          STATUS=$(printf '%s' "$RESPONSE" | jq -r '.status // empty')
+          echo "Response body: $RESPONSE"
+          STATUS=$(echo "$RESPONSE" | jq -r '.status // empty')
           if [ "$STATUS" != "ok" ]; then
-            echo "❌ Backend health check failed: expected healthy status"
+            echo "❌ Backend health check failed: status is '$STATUS' (expected 'ok')"
             exit 1
           fi
           echo "✅ Backend is healthy (status: ok)"
@@ -58,35 +44,22 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Check Keeper Health
-        env:
-          KEEPER_URL: ${{ secrets.KEEPER_HEALTH_URL || 'https://chronostar-keeper.onrender.com/healthz' }}
         run: |
-          # Keep the URL out of command arguments and logs. Reject newlines and
-          # escape quote/backslash characters in the curl configuration.
-          if [[ "$KEEPER_URL" == *$'\r'* || "$KEEPER_URL" == *$'\n'* ]]; then
-            echo "Invalid Keeper health endpoint configuration"
-            exit 1
-          fi
-          URL_CONFIG=$(printf '%s' "$KEEPER_URL" | sed 's/[\\"]/\\&/g')
-          RESPONSE=$(printf 'url = "%s"\n' "$URL_CONFIG" |
-            curl --disable --silent --fail --globoff --proto '=http,https' --connect-timeout 5 --max-time 15 --config -) || {
-          KEEPER_URL="${{ secrets.KEEPER_HEALTH_URL }}"
-          if [ -z "$KEEPER_URL" ]; then
-            echo "❌ KEEPER_HEALTH_URL secret is not set"
-            exit 1
-          fi
+          KEEPER_URL="${{ secrets.KEEPER_HEALTH_URL || 'https://chronostar-keeper.onrender.com/healthz' }}"
           echo "Polling Keeper Health Endpoint: $KEEPER_URL"
           RESPONSE=$(curl -sS --fail-with-body --connect-timeout 5 --max-time 15 "$KEEPER_URL") || {
             echo "❌ Keeper request failed (network error or timeout)"
             exit 1
           }
-          STATUS=$(printf '%s' "$RESPONSE" | jq -r '.status // empty')
+          echo "Response body: $RESPONSE"
+          STATUS=$(echo "$RESPONSE" | jq -r '.status // empty')
           if [ "$STATUS" = "degraded" ]; then
-            echo "❌ Keeper health check degraded"
+            STALE_COUNT=$(echo "$RESPONSE" | jq -r '.staleWatchers // 0')
+            echo "❌ Keeper health check degraded with $STALE_COUNT stale watcher(s)"
             exit 1
           fi
           if [ "$STATUS" != "ok" ]; then
-            echo "❌ Keeper health check failed: expected healthy status"
+            echo "❌ Keeper health check failed: status is '$STATUS' (expected 'ok')"
             exit 1
           fi
           echo "✅ Keeper is healthy (status: ok)"

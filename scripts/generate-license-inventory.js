@@ -168,8 +168,6 @@ function isLicenseAllowed(licenseStr, pkgName) {
 export function generateInventory({
   rootDir = process.cwd(),
 } = {}) {
-  const manifest = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
-  const project = { name: manifest.name, license: manifest.license };
   const npmLock = path.join(rootDir, 'package-lock.json');
   const cargoLock = path.join(rootDir, 'contract', 'Cargo.lock');
 
@@ -211,7 +209,6 @@ export function generateInventory({
   // Generate markdown report
   let md = '# Dependency License Inventory & Policy Report\n\n';
   md += `Generated: ${new Date().toISOString()}\n\n`;
-  md += `Project: ${project.name} (${project.license})\n\n`;
   md += '## Summary\n\n';
   md += `- **Total dependencies audited:** ${stats.total}\n`;
   md += `- **Permissive allowed:** ${stats.allowed}\n`;
@@ -245,7 +242,6 @@ export function generateInventory({
 
   const jsonReport = {
     generatedAt: new Date().toISOString(),
-    project,
     stats,
     exceptions: LICENSE_EXCEPTIONS,
     violations,

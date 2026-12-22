@@ -7,6 +7,7 @@ import { TxToast } from '@/components/TxToast';
 import { getAddressBook, saveAddressBookEntry, type AddressBookEntry } from '@/lib/addressBook';
 import { stellarAddressError } from '@/lib/stellarAddress';
 import { fetchLatestLedger } from '@/lib/ledger';
+import { estimateReleaseLedger } from '@/lib/utils';
 
 export default function CreateVaultPage() {
   const { address, isConnected } = useWallet();
@@ -50,8 +51,9 @@ export default function CreateVaultPage() {
     let cancelled = false;
     void fetchLatestLedger().then((ledger) => {
       if (cancelled) return;
-      const seconds = (new Date(selectedDateTime).getTime() - Date.now()) / 1000;
-      const estimate = seconds > 0 ? ledger + Math.ceil(seconds / 5) : null;
+      // Live ledger + configured seconds-per-ledger (no hardcoded base/5s);
+      // null is the explicit fallback when the target is not in the future.
+      const estimate = estimateReleaseLedger(ledger, new Date(selectedDateTime).getTime(), Date.now());
       setApproxLedgerPreview(estimate);
       setReleaseLedger(estimate === null ? '' : String(estimate));
     }).catch(() => {
