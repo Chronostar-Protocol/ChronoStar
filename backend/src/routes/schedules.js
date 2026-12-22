@@ -1,24 +1,25 @@
 import { Router } from 'express';
+import { pageIds, readPagination, setPageHeaders } from './read-pagination.js';
 import { validateStellarAddress, addressRouteLimiter } from '../middleware.js';
 
 export function createSchedulesRouter(client, contractId) {
   const router = Router();
 
   /**
-   * Returns all vaults where the address is either the owner or the recipient.
+   * Returns a page of vaults where the address is either the owner or the recipient.
    */
   router.get('/:address', addressRouteLimiter, validateStellarAddress, async (req, res, next) => {
     try {
+      const pagination = readPagination(req.query, res, { cursor: true });
+      if (!pagination) return;
       const address = req.params.address;
       const [ownerVaultIds, recipientVaultIds] = await Promise.all([
         client.readContract(contractId, 'get_vaults_by_owner', [client.scvAddress(address)]),
         client.readContract(contractId, 'get_vaults_by_recipient', [client.scvAddress(address)])
       ]);
 
-      const ownerIds = ownerVaultIds || [];
-      const recipientIds = recipientVaultIds || [];
-      const vaultIdsSet = new Set([...ownerIds, ...recipientIds]);
-      const vaultIds = Array.from(vaultIdsSet);
+      const { ids: vaultIds, nextCursor } = pageIds([ownerVaultIds, recipientVaultIds], pagination);
+      setPageHeaders(req, res, nextCursor, pagination.limit);
 
       if (vaultIds.length === 0) return res.json([]);
 

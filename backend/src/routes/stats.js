@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { readDeploymentMetadata, setDeploymentMetadata } from './deployment-metadata.js';
 
 export function createStatsRouter(clients) {
   const router = Router();
@@ -35,7 +36,9 @@ export function createStatsRouter(clients) {
         }
       }
 
-      res.json(stats);
+      const metadata = await readDeploymentMetadata(clients);
+      setDeploymentMetadata(res, metadata);
+      res.json({ ...stats, metadata });
     } catch (err) {
       next(err);
     }

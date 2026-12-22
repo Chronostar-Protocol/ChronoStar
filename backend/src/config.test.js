@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert";
 import { StrKey } from "@stellar/stellar-sdk";
-import { getConfigProblems, validateConfig } from "./config.js";
+import { getConfigProblems, normalizePublicBaseUrl, validateConfig } from "./config.js";
 
 const CONTRACT_A = StrKey.encodeContract(new Uint8Array(32).fill(1));
 const CONTRACT_B = StrKey.encodeContract(new Uint8Array(32).fill(2));
@@ -99,5 +99,22 @@ describe("getConfigProblems / validateConfig", () => {
         return true;
       },
     );
+  });
+});
+
+describe("PUBLIC_BASE_URL", () => {
+  it("allows omission and normalizes valid HTTP(S) URLs", () => {
+    assert.equal(normalizePublicBaseUrl(undefined), "");
+    assert.equal(normalizePublicBaseUrl(""), "");
+    assert.equal(normalizePublicBaseUrl("https://EXAMPLE.test:443/api///"), "https://example.test/api");
+    assert.equal(normalizePublicBaseUrl("http://localhost:3001/"), "http://localhost:3001");
+  });
+
+  it("rejects relative, malformed, and unsafe URL forms without exposing values", () => {
+    for (const value of ["/api", "//example.test", "https:example.test", "ftp://example.test",
+      "https://example.test?a=1", "https://example.test#", "https://user:pass@example.test",
+      "https://example.test:99999", " https://example.test", "https://bad host"]) {
+      assert.throws(() => validateConfig(validConfig({ publicBaseUrl: value })), /PUBLIC_BASE_URL/);
+    }
   });
 });

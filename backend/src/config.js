@@ -1,5 +1,28 @@
 import { StrKey } from '@stellar/stellar-sdk';
 
+const publicBaseUrlInput = process.env.PUBLIC_BASE_URL;
+
+export function normalizePublicBaseUrl(value) {
+  if (value === undefined || value === '') return '';
+  if (typeof value !== 'string' || !/^https?:\/\/[^/\\?#\s]+/i.test(value) || /[\s\\?#]/.test(value)) {
+    throw new TypeError('PUBLIC_BASE_URL must be an absolute HTTP(S) URL without credentials, query, or fragment');
+  }
+  const url = new URL(value);
+  if (url.username || url.password || !url.hostname || value.split('/')[2].includes('@')) {
+    throw new TypeError('PUBLIC_BASE_URL must be an absolute HTTP(S) URL without credentials, query, or fragment');
+  }
+  return url.href.replace(/\/+$/, '');
+}
+
+function validatedPublicBaseUrl(value) {
+  try {
+    return normalizePublicBaseUrl(value);
+  } catch {
+    // Keep malformed values out of OpenAPI even if the app starts in degraded mode.
+    return '';
+  }
+}
+
 export const config = {
   vaultContractId: process.env.VAULT_CONTRACT_ID || '',
   streamContractId: process.env.STREAM_CONTRACT_ID || '',
@@ -8,7 +31,7 @@ export const config = {
   networkPassphrase: process.env.STELLAR_NETWORK_PASSPHRASE || 'Test SDF Network ; September 2015',
   port: Number(process.env.PORT || '3001'),
   trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
-  publicBaseUrl: process.env.PUBLIC_BASE_URL?.replace(/\/$/, '') || '',
+  publicBaseUrl: validatedPublicBaseUrl(publicBaseUrlInput),
   maxSseConnections: parseInt(process.env.MAX_SSE_CONNECTIONS || '100', 10),
   maxSsePerIp: parseInt(process.env.MAX_SSE_PER_IP || '10', 10),
 };
@@ -40,6 +63,12 @@ export function getConfigProblems(cfg = config) {
     }
   } catch {
     problems.push('STELLAR_RPC_URL is not a valid URL');
+  }
+
+  try {
+    normalizePublicBaseUrl(cfg === config ? publicBaseUrlInput : cfg.publicBaseUrl);
+  } catch {
+    problems.push('PUBLIC_BASE_URL must be an absolute HTTP(S) URL without credentials, query, or fragment');
   }
 
   if (!Number.isInteger(cfg.port) || cfg.port < 1 || cfg.port > 65535) {
