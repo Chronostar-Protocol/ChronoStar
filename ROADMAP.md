@@ -1,4 +1,4 @@
-# Roadmap
+# Roadmap 
 
 This document outlines near-term and medium-term milestones for ChronoStar.
 Priorities may shift based on community input and ecosystem developments.
