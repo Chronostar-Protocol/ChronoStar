@@ -29,6 +29,53 @@ export interface StreamParams {
   label?: string;
 }
 
+export interface StreamRecipient {
+  recipient: string;
+  amount: string;
+}
+
+export interface SplitStreamParams extends Omit<StreamParams, "recipient" | "totalAmount"> {
+  recipients: StreamRecipient[];
+}
+
+const SPLIT_SHARES = 10_000n;
+
+/** Match recurring-stream's basis-point splits and last-recipient remainder. */
+export function streamSplits(recipients: StreamRecipient[]) {
+  if (recipients.length < 2 || recipients.length > Number(SPLIT_SHARES)) {
+    throw new Error("A split stream needs 2 to 10,000 unique recipients");
+  }
+  const seen = new Set<string>();
+  const amounts = recipients.map((row, index) => {
+    const recipient = row.recipient.trim().toUpperCase();
+    const err = `Recipient ${index + 1}: enter a valid Stellar address`;
+    if (!recipient) throw new Error(err);
+    let normalized: string;
+    try {
+      normalized = new Address(recipient).toString();
+    } catch {
+      throw new Error(err);
+    }
+    if (seen.has(normalized)) throw new Error(`Recipient ${index + 1}: duplicate address`);
+    seen.add(normalized);
+    return { recipient: normalized, amount: validateIntegerAmount(row.amount, `Recipient ${index + 1} amount`) };
+  });
+  const totalAmount = validateIntegerAmount(
+    amounts.reduce((sum, row) => sum + row.amount, 0n).toString(), "total_amount",
+  );
+  let remaining = SPLIT_SHARES;
+  const splits = amounts.map(({ recipient, amount }, index) => {
+    const last = index === amounts.length - 1;
+    const share = last ? remaining : (amount * SPLIT_SHARES + totalAmount - 1n) / totalAmount;
+    if (share < 1n || share > remaining || (!last && totalAmount * share / SPLIT_SHARES !== amount)) {
+      throw new Error("These amounts cannot be represented by the contract's 0.01% shares. Adjust the amounts.");
+    }
+    remaining -= share;
+    return { recipient, share: Number(share) };
+  });
+  return { splits, totalAmount };
+}
+
 export interface DcaParams {
   tokenIn: string;
   swapReceiver: string;
@@ -50,7 +97,7 @@ export interface ContractTxOptions {
   contractId?: string;
   currentLedger?: number | bigint;
   skipSimulation?: boolean;
-  */
+  /** Reports the fee returned by RPC preparation when requested. */
   onFeeEstimate?: (fee: string) => void;
 }
 
@@ -312,6 +359,35 @@ export async function createStreamTx(
   ];
 
   return buildAndSignContractTx(senderAddress, contractId, "create_stream", args, options);
+}
+
+/** One authorized invocation includes every recipient, using the contract's native split ABI. */
+export async function createSplitStreamTx(
+  senderAddress: string,
+  params: SplitStreamParams,
+  options?: ContractTxOptions,
+): Promise<{ hash: string; xdr?: string }> {
+  const { splits, totalAmount } = streamSplits(params.recipients);
+  const duration = validatePositiveLedgerCount(params.durationLedgers, "duration_ledgers");
+  if (duration < 60n) throw new Error("Split streams require at least 60 ledgers");
+  const contractId = options?.contractId || config.streamContractId;
+  if (!contractId) throw new Error("Stream contract ID is not configured");
+
+  const splitVector = xdr.ScVal.scvVec(splits.map(({ recipient, share }) =>
+    xdr.ScVal.scvMap([
+      new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("recipient"), val: new Address(recipient).toScVal() }),
+      new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("share"), val: xdr.ScVal.scvU32(share) }),
+    ]),
+  ));
+  const args: xdr.ScVal[] = [
+    new Address(senderAddress).toScVal(),
+    splitVector,
+    new Address(params.token).toScVal(),
+    nativeToScVal(totalAmount, { type: "i128" }),
+    nativeToScVal(Number(duration), { type: "u32" }),
+    nativeToScVal(params.label?.trim() || "Multi-Stream"),
+  ];
+  return buildAndSignContractTx(senderAddress, contractId, "create_split_stream", args, options);
 }
 
 /**
