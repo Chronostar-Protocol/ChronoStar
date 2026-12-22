@@ -208,3 +208,16 @@ migrated storage. Steps:
 - [ ] Frontend deployment verified (version in footer matches)
 - [ ] On-call rotation notified
 ```
+
+
+## Contract CI gates
+
+Contract CI requires the tests and coverage report generation to succeed. The
+coverage step fails if Tarpaulin cannot run the tests or produce a nonempty
+Cobertura report; there is no percentage threshold in this gate. CI attempts
+to upload any generated report even when the test/coverage job fails.
+
+The size-budget job builds optimized artifacts with the Rust version pinned
+in the contract directory and logs that version. Every configured WASM
+artifact must exist and be within its byte limit. Missing files are listed
+in the report and fail the job just like oversized files.

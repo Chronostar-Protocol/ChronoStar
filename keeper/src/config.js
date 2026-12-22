@@ -44,6 +44,7 @@ export const config = {
   logLevel: process.env.LOG_LEVEL || 'info',
   retryMaxAttempts: parseInt(process.env.RETRY_MAX_ATTEMPTS || '5', 10),
   retryBaseDelayMs: parseInt(process.env.RETRY_BASE_DELAY_MS || '1000', 10),
+  retryMaxDelayMs: parseInt(process.env.RETRY_MAX_DELAY_MS || '30000', 10),
   maintenanceWindow: parseMaintenanceWindow(process.env.MAINTENANCE_WINDOW_UTC),
 
   // Fee budgeting configuration (#436)
@@ -112,6 +113,12 @@ export function validateConfig(cfg = config) {
   if (!Number.isFinite(cfg.retryBaseDelayMs) || cfg.retryBaseDelayMs < 0) {
     errors.push('RETRY_BASE_DELAY_MS must be a non-negative number');
   }
+  if (!Number.isSafeInteger(cfg.retryMaxDelayMs) || cfg.retryMaxDelayMs < 0 || cfg.retryMaxDelayMs > 2_147_483_647) {
+    errors.push('RETRY_MAX_DELAY_MS must be a whole number between 0 and 2147483647');
+  }
+  if (cfg.retryBaseDelayMs > cfg.retryMaxDelayMs) {
+    errors.push('RETRY_BASE_DELAY_MS must be less than or equal to RETRY_MAX_DELAY_MS');
+  }
   if (!Number.isFinite(cfg.maxFeeStroops) || cfg.maxFeeStroops < 0) {
     errors.push('MAX_FEE_STROOPS must be a non-negative number');
   }
@@ -127,4 +134,10 @@ export function validateConfig(cfg = config) {
       `Invalid keeper configuration:\n${errors.map((e) => `  - ${e}`).join('\n')}`
     );
   }
+}
+
+/** Capped exponential delay before the next keeper attempt. */
+export function retryDelayMs(attempt, cfg = config) {
+  if (cfg.retryBaseDelayMs === 0) return 0;
+  return Math.min(cfg.retryMaxDelayMs, cfg.retryBaseDelayMs * 2 ** (attempt - 1));
 }

@@ -81,6 +81,8 @@ export function checkWasmBudgets({
       foundPath = `mock/${name}.wasm`;
     } else {
       for (const dir of searchDirs) {
+        const candidate = path.resolve(dir, `${name}.wasm`);
+        if (fs.statSync(candidate, { throwIfNoEntry: false })?.isFile()) {
         // Relative search dirs are relative to the repository root (#708).
         const candidate = path.resolve(repoRoot, dir, `${name}.wasm`);
         if (fs.existsSync(candidate)) {
@@ -92,14 +94,17 @@ export function checkWasmBudgets({
     }
 
     if (size === null) {
-      report.push({
+      const missing = {
         name,
         description: config.description,
-        status: 'SKIPPED',
+        status: 'MISSING',
         size: null,
         maxBytes: config.maxBytes,
         percent: null,
-      });
+        path: null,
+      };
+      report.push(missing);
+      violations.push(missing);
       continue;
     }
 
@@ -126,13 +131,13 @@ export function checkWasmBudgets({
   // Generate markdown
   let md = '# Contract WASM Size Budget Report (#438)\n\n';
   md += `Generated: ${new Date().toISOString()}\n\n`;
-  md += '| Contract | Size (bytes) | Budget (bytes) | Utilization | Status |\n';
-  md += '| :--- | :--- | :--- | :--- | :--- |\n';
+  md += '| Contract | Size (bytes) | Budget (bytes) | Utilization | Status | Artifact |\n';
+  md += '| :--- | :--- | :--- | :--- | :--- | :--- |\n';
   for (const r of report) {
     const sizeStr = r.size !== null ? `${r.size.toLocaleString()} B` : 'Not Built';
     const budgetStr = `${r.maxBytes.toLocaleString()} B`;
-    const statusStr = r.status === 'PASS' ? '✅ PASS' : r.status === 'EXCEEDED' ? '❌ EXCEEDED' : '⚪ SKIPPED';
-    md += `| \`${r.name}.wasm\` | ${sizeStr} | ${budgetStr} | ${r.percent ?? 'N/A'} | ${statusStr} |\n`;
+    const statusStr = r.status === 'PASS' ? '✅ PASS' : r.status === 'EXCEEDED' ? '❌ EXCEEDED' : '❌ MISSING';
+    md += `| \`${r.name}.wasm\` | ${sizeStr} | ${budgetStr} | ${r.percent ?? 'N/A'} | ${statusStr} | ${r.path ? path.relative(process.cwd(), r.path) : "Not found"} |\n`;
   }
   md += '\n';
 
@@ -159,8 +164,12 @@ if (process.argv[1] && process.argv[1].endsWith('check-wasm-budget.js')) {
   console.log(`Generated ${mdPath} and ${jsonPath}.`);
 
   if (!res.valid) {
-    console.error(`\x1b[31m[ERROR]\x1b[0m ${res.violations.length} contract(s) exceeded size budget!`);
+    console.error(`\x1b[31m[ERROR]\x1b[0m ${res.violations.length} contract(s) failed the size budget check!`);
     for (const v of res.violations) {
+      if (v.status === 'MISSING') {
+        console.error('  - ' + v.name + '.wasm: expected artifact not found');
+        continue;
+      }
       console.error(`  - ${v.name}.wasm: ${v.size} bytes (Budget: ${v.maxBytes} bytes, Over by: +${v.diff} bytes)`);
     }
     process.exit(1);
