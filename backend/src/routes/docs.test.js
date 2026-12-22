@@ -7,7 +7,7 @@ import os from 'node:os';
 import { createDocsRouter, DEFAULT_OPENAPI_PATH } from './docs.js';
 
 describe('Docs Router', () => {
-  const openapiPath = path.join(process.cwd(), 'openapi.yaml');
+  const openapiPath = DEFAULT_OPENAPI_PATH;
 
   it('GET /api/openapi.json returns valid openapi spec with server host', async () => {
     const app = express();
@@ -52,6 +52,8 @@ describe('Docs Router', () => {
 
     const res = await request(app).get('/api/openapi.json');
     assert.strictEqual(res.status, 500);
+  });
+
   it('documents the rate limits and the headers they emit', async () => {
     const app = express();
     app.use('/api', createDocsRouter(openapiPath));
@@ -65,6 +67,8 @@ describe('Docs Router', () => {
       const headers = Object.keys(res.body.components.responses[response].headers);
       assert.deepStrictEqual(headers.sort(), ['RateLimit-Limit', 'RateLimit-Remaining', 'RateLimit-Reset', 'Retry-After']);
     }
+  });
+
   it('uses the trusted forwarded HTTPS origin', async () => {
     const app = express();
     app.set('trust proxy', 1);

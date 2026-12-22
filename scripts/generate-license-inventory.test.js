@@ -18,6 +18,8 @@ describe('Dependency License Inventory Generator (#442)', () => {
     assert.match(md, /Scoped Exceptions Policy/);
 
     // JSON report assertions
+    assert.deepStrictEqual(jsonReport.project, { name: 'chronostar-root', license: 'MIT' });
+    assert.match(md, /chronostar-root \(MIT\)/);
     assert.ok(jsonReport.inventory.length > 0);
     assert.ok(jsonReport.exceptions['MPL-2.0']);
   });

@@ -6,9 +6,8 @@ import yaml from 'js-yaml';
 /** The spec lives next to `src/`; resolve it from this module, not the working directory. */
 export const DEFAULT_OPENAPI_PATH = fileURLToPath(new URL('../../openapi.yaml', import.meta.url));
 
-export function createDocsRouter(openapiPath = DEFAULT_OPENAPI_PATH) {
 export function createDocsRouter(
-  openapiPath = path.join(process.cwd(), 'openapi.yaml'),
+  openapiPath = DEFAULT_OPENAPI_PATH,
   publicBaseUrl = '',
 ) {
   const router = Router();

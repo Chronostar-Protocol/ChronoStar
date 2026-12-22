@@ -1,136 +1,120 @@
 #!/usr/bin/env node
 
-/**
- * Repeatable API load test harness with latency budgets.
- * Runs against in-memory/mocked services or live instances.
- */
-
-import http from "node:http";
+// Repeatable latency check for a locally booted API with mocked dependencies.
 import { performance } from "node:perf_hooks";
+import { pathToFileURL } from "node:url";
 
-const BUDGETS = {
-  p50Ms: Number(process.env.BUDGET_P50_MS || 50),
-  p95Ms: Number(process.env.BUDGET_P95_MS || 150),
-  p99Ms: Number(process.env.BUDGET_P99_MS || 300),
-  maxErrorRate: Number(process.env.BUDGET_MAX_ERROR_RATE || 0.01),
-};
-
-const PORT = Number(process.env.TEST_PORT || 3001);
-const BASE_URL = process.env.TEST_BASE_URL || `http://localhost:${PORT}`;
-
-async function runScenario(name, count, concurrency, requestFn) {
-  const latencies = [];
-  let errors = 0;
-  let inFlight = 0;
-  let completed = 0;
-  let index = 0;
-
-  return new Promise((resolve) => {
-    function next() {
-      if (completed >= count) {
-        latencies.sort((a, b) => a - b);
-        const p50 = latencies[Math.floor(latencies.length * 0.5)] || 0;
-        const p95 = latencies[Math.floor(latencies.length * 0.95)] || 0;
-        const p99 = latencies[Math.floor(latencies.length * 0.99)] || 0;
-        const errorRate = errors / count;
-
-        resolve({
-          name,
-          count,
-          p50,
-          p95,
-          p99,
-          errors,
-          errorRate,
-        });
-        return;
-      }
-
-      while (inFlight < concurrency && index < count) {
-        index++;
-        inFlight++;
-        const start = performance.now();
-        requestFn()
-          .then(() => {
-            latencies.push(performance.now() - start);
-          })
-          .catch(() => {
-            errors++;
-            latencies.push(performance.now() - start);
-          })
-          .finally(() => {
-            inFlight--;
-            completed++;
-            next();
-          });
-      }
-    }
-
-    next();
-  });
+function numberBudget(env, name, fallback, max = Infinity) {
+  const value = env[name] === undefined ? fallback : Number(env[name]);
+  if (env[name]?.trim() === "" || !Number.isFinite(value) || value < 0 || value > max) {
+    throw new Error(name + " must be a finite number between 0 and " + max);
+  }
+  return value;
 }
 
-async function runLoadTests() {
-  console.log(`Starting API load test harness against ${BASE_URL}...`);
+function readBudgets(env) {
+  return {
+    p50: numberBudget(env, "BUDGET_P50_MS", 50),
+    p95: numberBudget(env, "BUDGET_P95_MS", 150),
+    p99: numberBudget(env, "BUDGET_P99_MS", 300),
+    errorRate: numberBudget(env, "BUDGET_MAX_ERROR_RATE", 0.01, 1),
+  };
+}
 
-  // Default deterministic scenarios
-  const results = [];
+function readBaseUrl(env) {
+  const url = new URL(env.TEST_BASE_URL || ("http://127.0.0.1:" + (env.TEST_PORT || 3001)));
+  if (
+    url.protocol !== "http:" ||
+    !["127.0.0.1", "[::1]"].includes(url.hostname) ||
+    url.username || url.password || url.pathname !== "/" || url.search || url.hash
+  ) {
+    throw new Error("TEST_BASE_URL must be a local loopback HTTP origin");
+  }
+  return url.origin;
+}
 
-  // Scenario 1: Stats endpoint
-  results.push(
-    await runScenario("GET /api/stats", 50, 10, async () => {
-      const res = await fetch(`${BASE_URL}/api/stats`).catch(() => ({ status: 500 }));
-      if (res.status >= 500) throw new Error("HTTP " + res.status);
-    })
-  );
+function percentile(sorted, fraction) {
+  return sorted[Math.ceil(sorted.length * fraction) - 1];
+}
 
-  // Scenario 2: Events endpoint
-  results.push(
-    await runScenario("GET /api/events", 30, 5, async () => {
-      const res = await fetch(`${BASE_URL}/api/events`).catch(() => ({ status: 500 }));
-      if (res.status >= 500) throw new Error("HTTP " + res.status);
-    })
-  );
-
-  // Scenario 3: SSE stream connect & disconnect
-  results.push(
-    await runScenario("GET /api/stream (SSE)", 20, 5, async () => {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 200);
+async function runScenario(name, count, concurrency, request) {
+  const elapsed = [];
+  let nextIndex = 0;
+  let errors = 0;
+  await Promise.all(Array.from({ length: concurrency }, async () => {
+    while (nextIndex < count) {
+      nextIndex++;
+      const start = performance.now();
       try {
-        await fetch(`${BASE_URL}/api/stream`, { signal: controller.signal });
-      } catch (err) {
-        if (err.name !== "AbortError") throw err;
+        await request();
+      } catch {
+        errors++;
       } finally {
-        clearTimeout(timeout);
+        elapsed.push(performance.now() - start);
       }
-    })
-  );
-
-  console.log("\n=== Load Test Results ===");
-  let passed = true;
-
-  for (const r of results) {
-    console.log(
-      `[${r.name}] count: ${r.count}, p50: ${r.p50.toFixed(2)}ms, p95: ${r.p95.toFixed(
-        2
-      )}ms, p99: ${r.p99.toFixed(2)}ms, errors: ${r.errors} (${(r.errorRate * 100).toFixed(1)}%)`
-    );
-
-    if (r.p95 > BUDGETS.p95Ms) {
-      console.warn(`  WARNING: p95 ${r.p95.toFixed(2)}ms exceeded budget ${BUDGETS.p95Ms}ms`);
     }
-    if (r.errorRate > BUDGETS.maxErrorRate) {
-      console.warn(
-        `  WARNING: error rate ${r.errorRate} exceeded budget ${BUDGETS.maxErrorRate}`
-      );
+  }));
+  elapsed.sort((a, b) => a - b);
+  return {
+    name, count, errors, errorRate: errors / count,
+    p50: percentile(elapsed, 0.50),
+    p95: percentile(elapsed, 0.95),
+    p99: percentile(elapsed, 0.99),
+  };
+}
+
+async function requestEndpoint(origin, pathname, stream = false) {
+  const response = await fetch(origin + pathname, {
+    redirect: "error",
+    signal: AbortSignal.timeout(1500),
+  });
+  try {
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    if (stream) {
+      if (!response.headers.get("content-type")?.startsWith("text/event-stream")) {
+        throw new Error("Expected an SSE response");
+      }
+    } else {
+      await response.json();
+    }
+  } finally {
+    // SSE measures connect + headers, never waits for a perpetual response.
+    if (response.body && !response.bodyUsed) await response.body.cancel();
+  }
+}
+
+export async function runLoadTests(env = process.env, log = console) {
+  const origin = readBaseUrl(env);
+  const budgets = readBudgets(env);
+  log.log("Starting local API load test against " + origin);
+  let failures = 0;
+  for (const [pathname, count, concurrency, stream] of [
+    ["/api/stats", 50, 10, false],
+    ["/api/events", 30, 5, false],
+    ["/api/stream", 20, 5, true],
+  ]) {
+    const result = await runScenario(pathname, count, concurrency, () =>
+      requestEndpoint(origin, pathname, stream)
+    );
+    log.log("Result: " + JSON.stringify(result));
+    for (const [name, budget] of Object.entries(budgets)) {
+      if (result[name] > budget) {
+        failures++;
+        const unit = name === "errorRate" ? "" : "ms";
+        log.error(pathname + ": budget " + name + " exceeded (" +
+          result[name].toFixed(3) + unit + " > " + budget + unit + ")");
+      }
     }
   }
-
-  console.log("\nLoad test evaluation complete.");
-  return 0;
+  log.log(failures ? "Load test failed: " + failures + " budget violation(s)." : "All load budgets passed.");
+  return failures ? 1 : 0;
 }
 
-if (process.argv[1]?.endsWith("ci-load-test.js")) {
-  runLoadTests().then((code) => process.exit(code || 0));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    process.exitCode = await runLoadTests();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : "Load test could not start");
+    process.exitCode = 1;
+  }
 }
