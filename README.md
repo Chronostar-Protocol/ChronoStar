@@ -74,6 +74,7 @@ cargo test
 
 # Backend
 cd backend
+cp .env.example .env            # fill in at least one contract ID for /healthz
 npm install
 npm run dev
 
@@ -90,6 +91,7 @@ npm install
 npm start
 ```
 
+Run `npm test` in `backend`, `frontend`, and `keeper`; root `npm run format:check` verifies Prettier formatting.
 ### Contract Specs & Frontend Transactions
 
 Regenerate `contract/*/spec.json` from compiled WASM with `scripts/generate-contract-specs.sh`, and keep `frontend/src/lib/contracts.ts` entrypoints, argument order, and spec-backed Vitest tests in sync. Detail-page Cancel/Claim actions submit one transaction and surface pending, success, and error states through `TxToast`.
