@@ -1,0 +1,44 @@
+name: Lint Shell Scripts
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'scripts/**/*.sh'
+      - 'scripts/lint-shell.js'
+      - '.github/workflows/shell-lint.yml'
+  pull_request:
+    paths:
+      - 'scripts/**/*.sh'
+      - 'scripts/lint-shell.js'
+      - '.github/workflows/shell-lint.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shell-lint:
+    name: ShellCheck & shfmt (#543)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Run ShellCheck (pinned v0.10.0)
+        uses: ludeeus/action-shellcheck@v2.0.0
+        with:
+          scandir: './scripts'
+          severity: warning
+
+      - name: Check shell formatting with shfmt (pinned v3.8.0)
+        run: |
+          curl -sSL "https://github.com/mvdan/sh/releases/download/v3.8.0/shfmt_v3.8.0_linux_amd64" -o /tmp/shfmt
+          chmod +x /tmp/shfmt
+          mapfile -t sh_files < <(git ls-files '*.sh' '**/*.sh' | sort)
+          if [ "${#sh_files[@]}" -gt 0 ]; then
+            /tmp/shfmt -i 2 -ci -d "${sh_files[@]}"
+          fi
