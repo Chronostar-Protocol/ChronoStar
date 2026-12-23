@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "@/styles/globals.css";
 import { WalletProvider } from "@/lib/store";
 import { Navbar } from "@/components/Navbar";
+import { LocaleLang } from "@/components/LocaleLang";
 import { initSentry } from "@/lib/sentry";
 
 
@@ -57,6 +58,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         >
           Skip to content
         </a>
+        <LocaleLang />
         <WalletProvider>
           <Navbar />
           <main
