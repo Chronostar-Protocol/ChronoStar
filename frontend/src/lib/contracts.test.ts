@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { Account, rpc, Transaction } from "@stellar/stellar-sdk";
 import {
   buildAndSignContractTx,
+  type ContractTxOptions,
   validateIntegerAmount,
   validateReleaseLedger,
   createVaultTx,
@@ -309,5 +310,67 @@ describe("Transaction Builder & Contract Functions", () => {
         skipSimulation: true,
       }),
     ).rejects.toThrow("Transaction submission did not return a valid transaction hash");
+  });
+});
+
+describe("ContractTxOptions interface regression (#659)", () => {
+  const sender = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
+  const contractId = "CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE";
+
+  it("keeps every ContractTxOptions field typed and usable", () => {
+    const options: ContractTxOptions = {
+      signer: async (xdr) => xdr,
+      server: new rpc.Server("https://soroban-testnet.stellar.org"),
+      submitter: async () => ({ hash: "ab".repeat(32) }),
+      networkPassphrase: DEFAULT_TESTNET_PASSPHRASE,
+      rpcUrl: "https://soroban-testnet.stellar.org",
+      contractId,
+      currentLedger: 100,
+      skipSimulation: true,
+      onFeeEstimate: (fee: string) => void fee,
+    };
+
+    expect(typeof options.signer).toBe("function");
+    expect(options.server).toBeInstanceOf(rpc.Server);
+    expect(typeof options.submitter).toBe("function");
+    expect(typeof options.onFeeEstimate).toBe("function");
+    expect(options.contractId).toBe(contractId);
+    expect(options.currentLedger).toBe(100);
+    expect(options.skipSimulation).toBe(true);
+  });
+
+  it("rejects a wrongly typed onFeeEstimate callback at compile time", () => {
+    const invalidOptions: ContractTxOptions = {
+      // @ts-expect-error onFeeEstimate receives a string fee, never a number
+      onFeeEstimate: (fee: number) => void fee,
+    };
+
+    expect(invalidOptions).toBeDefined();
+  });
+
+  it("reports the prepared fee and submits through the provided options", async () => {
+    const server = new rpc.Server("https://soroban-testnet.stellar.org");
+    vi.spyOn(server, "getAccount").mockResolvedValue(new Account(sender, "0"));
+    vi.spyOn(server, "prepareTransaction").mockImplementation(async (transaction) => {
+      const prepared = transaction as Transaction;
+      return { fee: "12345", toXDR: () => prepared.toXDR() } as unknown as Transaction;
+    });
+    const signer = vi.fn(async (xdr: string) => xdr);
+    const submitter = vi.fn(async () => ({ hash: "ab".repeat(32) }));
+    const onFeeEstimate = vi.fn();
+
+    const result = await buildAndSignContractTx(sender, contractId, "test", [], {
+      signer,
+      server,
+      submitter,
+      contractId,
+      networkPassphrase: DEFAULT_TESTNET_PASSPHRASE,
+      onFeeEstimate,
+    });
+
+    expect(result.hash).toBe("ab".repeat(32));
+    expect(signer).toHaveBeenCalledOnce();
+    expect(submitter).toHaveBeenCalledOnce();
+    expect(onFeeEstimate).toHaveBeenCalledWith("12345");
   });
 });
